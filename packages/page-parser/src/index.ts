@@ -53,8 +53,12 @@ function describe(block: Block, count: number, first: number): Group {
       empty: node.value === '', focused: node === node.ownerDocument.activeElement,
     };
   });
+  const submit = block.actions.find((el) =>
+    (el instanceof HTMLButtonElement || el instanceof HTMLInputElement)
+    && el.type === 'submit' && !el.matches(':disabled'));
   return {
     id: first, source: block.source, heading: block.heading ? caption(block.heading) : '',
+    submit: submit ? caption(submit) : '',
     actions: block.actions.slice(0, limits.actions).map(caption), fields, truncated,
   };
 }

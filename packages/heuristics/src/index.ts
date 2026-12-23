@@ -2,14 +2,14 @@ import type { Field, Group, HeuristicsInput } from '@kryptopass/page-messages';
 import type { Intent, Reason, Role, Target, Verdict } from './verdict';
 export type { Intent, Reason, Role, Target, Verdict } from './verdict';
 
-const signup = /\b(sign ?up|register|registration|create (an )?account|crear (una )?cuenta|registr\w*|alta)\b/;
+const signup = /\b(sign ?up|register|registration|create (an )?account|crear (una )?cuenta|registr\w*|alta|join|get started|unete|comenzar)\b/;
 const change = /\b(change password|cambiar (la )?contrasena|actualizar contrasena)\b/;
 const recover = /\b(forgot|reset|recover\w*|recuper\w*|olvid\w*|restablec\w*)\b/;
 const newsletter = /\b(newsletter|subscribe\w*|boletin|suscri\w*)\b/;
 const login = /\b(sign ?in|log ?in|iniciar sesion|acceder|entrar)\b/;
 const newPassword = /\b(new|confirm|repeat|retype|nueva|confirmar|repetir|repit\w*) ?(password|pass|contrasena|clave)\b/;
 const code = /\b(otp|totp|2fa|mfa|one time code|verification code|codigo de (acceso|verificacion|seguridad))\b/;
-const user = /\b(user ?name|user|login|usuario|cuenta)\b/;
+const user = /\b((user|login)( ?(name|id))?|usuario|cuenta)\b/;
 const email = /\b(e ?mail|correo)\b/;
 
 function words(...parts: string[]): string {
@@ -30,7 +30,8 @@ function signals(field: Field) {
   const mail = field.type === 'email' || tokens.includes('email') || email.test(label);
   const password = secret || tokens.includes('current-password');
   const conflict = (password && (!secret || otp || tokens.includes('username') || tokens.includes('email')))
-    || (otp && (mail || username)) || (field.type === 'search' && (otp || password || username));
+    || (otp && (field.type === 'email' || tokens.includes('email') || tokens.includes('username')))
+    || (field.type === 'search' && (otp || password || username));
   const role: Role | null = field.type === 'search' ? null
     : password ? 'password' : otp ? 'oneTimeCode' : username || mail ? 'username' : null;
   const explicit = tokens.some((t) => ['username', 'current-password', 'one-time-code'].includes(t));
@@ -45,12 +46,14 @@ function interpret(group: Group): Verdict {
   const { id } = group;
   if (group.truncated) return abstain(id, 'truncatedGroup');
   const fields = group.fields.map(signals);
-  const context = words(group.heading, ...group.actions);
-  const all = words(context, ...fields.map((s) => s.label));
-  if (newsletter.test(all)) return abstain(id, 'newsletter', 'other');
-  if (recover.test(all)) return abstain(id, 'conflictingSignals', 'recovery');
-  if (change.test(all)) return abstain(id, 'newPassword', 'passwordChange');
-  if (signup.test(all)) return abstain(id, 'conflictingSignals', 'signup');
+  const context = words(group.heading, group.submit);
+  const proven = login.test(context) || fields.some((s) => s.field.autocomplete.includes('current-password'));
+  // Secondary links to registration or recovery often accompany a sign-in button.
+  const intent = words(context, ...fields.map((s) => s.label), ...(proven ? [] : group.actions));
+  if (newsletter.test(intent)) return abstain(id, 'newsletter', 'other');
+  if (recover.test(intent)) return abstain(id, 'conflictingSignals', 'recovery');
+  if (change.test(intent)) return abstain(id, 'newPassword', 'passwordChange');
+  if (signup.test(intent)) return abstain(id, 'conflictingSignals', 'signup');
   if (fields.some((s) => s.fresh)) {
     const current = fields.some((s) => s.role === 'password' && !s.fresh);
     return abstain(id, 'newPassword', current ? 'passwordChange' : 'signup');
@@ -59,6 +62,10 @@ function interpret(group: Group): Verdict {
   if (fields.some((s) => s.conflict)) return abstain(id, 'conflictingSignals');
 
   const visible = fields.filter(({ field }) => field.visible);
+  const [identifier, secret] = visible;
+  const inferred = proven && visible.length === 2 && identifier?.field.type === 'text'
+    && !identifier.role && secret?.role === 'password' && !identifier.field.autocomplete.length;
+  if (inferred) identifier.role = 'username';
   const users = visible.filter((s) => s.role === 'username');
   const codes = visible.filter((s) => s.role === 'oneTimeCode');
   const password = visible.find((s) => s.role === 'password');
@@ -69,7 +76,8 @@ function interpret(group: Group): Verdict {
     role && field.editable && field.empty && field.maxLength !== 0);
   if (!eligible.length) return abstain(id, 'ineligibleField');
   const first = eligible[0]!;
-  const reason = first.explicit ? 'autocomplete' : first.role === 'password' ? 'fieldLayout' : 'fieldLabel';
+  const reason = first.explicit ? 'autocomplete'
+    : first.role === 'password' || inferred ? 'fieldLayout' : 'fieldLabel';
   const account = users[0];
   const isolated = group.source === 'single';
   if (isolated && !account && !first.explicit) return abstain(id, 'insufficientEvidence');
