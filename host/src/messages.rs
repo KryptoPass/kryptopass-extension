@@ -48,7 +48,9 @@ impl Request {
         }
         let (origin, fields) = match &self.ask {
             Ask::Cancel => return true,
-            Ask::Notice { reason } => return matches!(reason.as_str(), "noFields" | "blockedPage"),
+            Ask::Notice { reason } => {
+                return matches!(reason.as_str(), "noFields" | "filledFields" | "blockedPage");
+            }
             Ask::Start {
                 origin,
                 fields,

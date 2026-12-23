@@ -84,9 +84,9 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   }
   if (plan.type !== 'request') {
     await stop(page);
-    if (plan.type === 'noFields') {
+    if (plan.type !== 'stop') {
       await cancelling;
-      await ask({ type: 'notice', reason: 'noFields' }, signal);
+      await ask({ type: 'notice', reason: plan.type }, signal);
     }
     return;
   }

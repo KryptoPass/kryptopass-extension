@@ -5,7 +5,7 @@ export type Target<R extends Role = Role> = Readonly<{ ref: number; role: R }>;
 export type Reason = 'autocomplete' | 'fieldLabel' | 'heading' | 'action'
   | 'fieldLayout' | 'focusTieBreak' | 'emailOnly' | 'newsletter'
   | 'newPassword' | 'multiplePasswords' | 'conflictingSignals'
-  | 'ambiguousGroup' | 'ambiguousField' | 'ineligibleField'
+  | 'ambiguousGroup' | 'ambiguousField' | 'ineligibleField' | 'filledFields'
   | 'truncatedGroup' | 'incompleteScan' | 'insufficientEvidence';
 
 export type Verdict = Readonly<{

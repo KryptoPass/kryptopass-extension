@@ -80,8 +80,14 @@ function interpret(group: Group): Verdict {
   if (users.length > 1 || codes.length > 1 || codes.some((s) => s.field.maxLength === 1)) {
     return abstain(id, 'ambiguousField');
   }
-  const eligible = visible.filter(({ field, role }) =>
-    role && field.editable && (field.empty || field.written) && field.maxLength !== 0);
+  const targets = visible.filter((s) => s.role);
+  const recognized = proven || (password && group.source !== 'single') || codes[0]?.explicit || users[0]?.explicit;
+  if (recognized && targets.some(({ field }) => !field.written)
+    && targets.every(({ field }) => field.editable && !field.empty && field.maxLength !== 0)) {
+    return abstain(id, 'filledFields');
+  }
+  const eligible = targets.filter(({ field }) =>
+    field.editable && (field.empty || field.written) && field.maxLength !== 0);
   // A change replaces a complete set. Never pair a new password with
   // a username the user edited or cleared after the previous fill.
   if (visible.some(({ field }) => field.written)

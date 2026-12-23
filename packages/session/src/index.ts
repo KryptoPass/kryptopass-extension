@@ -11,7 +11,7 @@ export type Session = Location & Readonly<{
 }>;
 
 type Decision =
-  | { type: 'stop' | 'noFields' }
+  | { type: 'stop' | 'noFields' | 'filledFields' }
   | { type: 'wait'; session: Session }
   | { type: 'request'; targets: readonly Target[]; gesture: 'login' | 'change' | 'guess' };
 
@@ -47,7 +47,8 @@ export function decide(previous: Session | undefined, at: Location, verdict: Ver
     if (change && previous) return { type: 'stop' };
     if (targets.length) return { type: 'request', gesture: change ? 'change' : 'login', targets };
   }
-  return previous ? { type: 'wait', session: { ...previous, ...at } } : { type: 'noFields' };
+  if (previous) return { type: 'wait', session: { ...previous, ...at } };
+  return { type: verdict.reasons.includes('filledFields') ? 'filledFields' : 'noFields' };
 }
 
 /** Commit a host response before sending any values to the page. */

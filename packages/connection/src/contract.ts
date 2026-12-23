@@ -4,7 +4,7 @@ export type Request =
   | { type: 'start'; origin: string; fields: readonly Field[]; gesture: 'login' | 'change' | 'guess' }
   | { type: 'cancel' }
   | { type: 'continue'; origin: string; fields: readonly Field[]; ticket: string }
-  | { type: 'notice'; reason: 'noFields' | 'blockedPage' };
+  | { type: 'notice'; reason: 'noFields' | 'filledFields' | 'blockedPage' };
 
 const failures = ['cancelled', 'noAccounts', 'expired', 'denied', 'unavailable', 'invalid'] as const;
 export type Reply =
