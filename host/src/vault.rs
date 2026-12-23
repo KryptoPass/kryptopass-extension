@@ -1,0 +1,103 @@
+//! Calls to `org.kryptopass.Vault.Fill`, KryptoPass's side of a login.
+
+use std::fs::File;
+use std::io::Read;
+use std::os::fd::OwnedFd;
+
+use serde_json::value::RawValue;
+use zbus::blocking::Connection;
+use zbus::zvariant::{DynamicType, OwnedFd as BusFd};
+use zeroize::Zeroizing;
+
+use crate::messages::Failure;
+
+const NAME: &str = "org.kryptopass.Vault";
+const PATH: &str = "/org/kryptopass/Vault";
+const INTERFACE: &str = "org.kryptopass.Vault.Fill";
+const MAX_VALUES_BYTES: u64 = 256 * 1024;
+
+/// JSON object with the values, wiped when dropped.
+pub struct Values(Zeroizing<Vec<u8>>);
+
+impl Values {
+    pub fn json(&self) -> Result<&RawValue, Failure> {
+        serde_json::from_slice(&self.0).map_err(|_| Failure::Unavailable)
+    }
+}
+
+#[derive(Clone)]
+pub struct Vault {
+    connection: Connection,
+}
+
+impl Vault {
+    pub fn connect() -> zbus::Result<Self> {
+        // No time limit of its own: unlocking and choosing take as long as the
+        // user needs, and KryptoPass sets the limits.
+        Connection::session().map(|connection| Self { connection })
+    }
+
+    pub fn start(
+        &self,
+        origin: &str,
+        fields: &[String],
+        always_ask: bool,
+    ) -> Result<(String, Values), Failure> {
+        let reply = self.call("Start", &(origin, fields, always_ask))?;
+        let (ticket, values): (String, BusFd) = reply
+            .body()
+            .deserialize()
+            .map_err(|error| failure(&error))?;
+        Ok((ticket, read(values)?))
+    }
+
+    pub fn resume(&self, ticket: &str, origin: &str, fields: &[String]) -> Result<Values, Failure> {
+        let reply = self.call("Continue", &(ticket, origin, fields))?;
+        let values: BusFd = reply
+            .body()
+            .deserialize()
+            .map_err(|error| failure(&error))?;
+        read(values)
+    }
+
+    pub fn notice(&self, reason: &str) -> Result<(), Failure> {
+        self.call("Notice", &(reason,)).map(|_| ())
+    }
+
+    fn call<B>(&self, method: &str, body: &B) -> Result<zbus::Message, Failure>
+    where
+        B: serde::Serialize + DynamicType,
+    {
+        self.connection
+            .call_method(Some(NAME), PATH, Some(INTERFACE), method, body)
+            .map_err(|error| failure(&error))
+    }
+}
+
+fn read(values: BusFd) -> Result<Values, Failure> {
+    // Leave room for the overflow check without reallocating a secret buffer.
+    let mut json = Zeroizing::new(Vec::with_capacity(MAX_VALUES_BYTES as usize + 2));
+    File::from(OwnedFd::from(values))
+        .take(MAX_VALUES_BYTES + 1)
+        .read_to_end(&mut json)
+        .map_err(|_| Failure::Unavailable)?;
+    if json.len() as u64 > MAX_VALUES_BYTES {
+        return Err(Failure::Unavailable);
+    }
+    Ok(Values(json))
+}
+
+fn failure(error: &zbus::Error) -> Failure {
+    let zbus::Error::MethodError(name, detail, _) = error else {
+        return Failure::Unavailable;
+    };
+    let detail = detail.as_deref().unwrap_or_default();
+    match (name.as_str(), detail) {
+        ("org.kryptopass.Error.Denied", "cancelled") => Failure::Cancelled,
+        ("org.kryptopass.Error.Denied", _) => Failure::Denied,
+        ("org.kryptopass.Error.NotFound", "accounts") => Failure::NoAccounts,
+        ("org.kryptopass.Error.NotFound" | "org.kryptopass.Error.Locked", _) => Failure::Expired,
+        ("org.kryptopass.Error.InvalidArgument", _) => Failure::Invalid,
+        _ => Failure::Unavailable,
+    }
+}

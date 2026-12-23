@@ -1,34 +1,119 @@
-//! Native messaging framing: a native-endian `u32` length, then JSON.
+//! What the extension and this host say to each other, and its framing: a
+//! native-endian `u32` length, then JSON.
 
 use std::io::{ErrorKind, Read, Write};
 
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+use zeroize::Zeroizing;
 
 const MAX_BYTES: usize = 64 * 1024;
 
 #[derive(Deserialize)]
 pub struct Request {
     pub id: u32,
-    pub title: String,
-    pub body: String,
-    pub choices: Vec<Choice>,
+    #[serde(flatten)]
+    pub ask: Ask,
 }
 
 #[derive(Deserialize)]
-pub struct Choice {
-    pub key: String,
-    pub label: String,
+#[serde(
+    tag = "type",
+    deny_unknown_fields,
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Ask {
+    Start {
+        origin: String,
+        fields: Vec<String>,
+        always_ask: bool,
+    },
+    Continue {
+        ticket: String,
+        origin: String,
+        fields: Vec<String>,
+    },
+    Notice {
+        reason: String,
+    },
+}
+
+impl Request {
+    pub fn valid(&self) -> bool {
+        if self.id == 0 {
+            return false;
+        }
+        let (origin, fields) = match &self.ask {
+            Ask::Notice { reason } => return matches!(reason.as_str(), "noFields" | "blockedPage"),
+            Ask::Start {
+                origin,
+                fields,
+                always_ask,
+            } => {
+                if *always_ask && fields != &["username"] {
+                    return false;
+                }
+                (origin, fields)
+            }
+            Ask::Continue {
+                origin,
+                fields,
+                ticket,
+            } => {
+                if ticket.is_empty() || ticket.len() > 256 {
+                    return false;
+                }
+                (origin, fields)
+            }
+        };
+        (1..=512).contains(&origin.len())
+            && (1..=3).contains(&fields.len())
+            && fields.iter().enumerate().all(|(i, field)| {
+                matches!(field.as_str(), "username" | "password" | "oneTimeCode")
+                    && !fields[..i].contains(field)
+            })
+    }
 }
 
 #[derive(Serialize)]
-pub struct Reply {
+pub struct Reply<'a> {
     pub id: u32,
-    pub key: Option<String>,
+    #[serde(flatten)]
+    pub answer: Answer<'a>,
 }
 
-/// The next request, or `None` once the browser closes the pipe.
-pub fn read(input: &mut impl Read) -> Result<Option<Request>> {
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Answer<'a> {
+    /// `values` is the JSON KryptoPass wrote, passed on as it came.
+    Values {
+        ticket: &'a str,
+        values: &'a RawValue,
+    },
+    Done,
+    Error {
+        error: Failure,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Failure {
+    /// The user dismissed the question or did not unlock the vault.
+    Cancelled,
+    NoAccounts,
+    /// The login is over: it needs a new gesture.
+    Expired,
+    Denied,
+    /// KryptoPass is not there or could not answer.
+    Unavailable,
+    Invalid,
+}
+
+/// The next message, or `None` once the browser closes the pipe.
+pub fn read(input: &mut impl Read) -> Result<Option<Zeroizing<Vec<u8>>>> {
     let mut length = [0; 4];
     match input.read_exact(&mut length) {
         Err(error) if error.kind() == ErrorKind::UnexpectedEof => return Ok(None),
@@ -36,15 +121,32 @@ pub fn read(input: &mut impl Read) -> Result<Option<Request>> {
     }
     let length = u32::from_ne_bytes(length) as usize;
     ensure!(length <= MAX_BYTES, "message of {length} bytes");
-    let mut body = vec![0; length];
+    let mut body = Zeroizing::new(vec![0; length]);
     input.read_exact(&mut body)?;
-    Ok(Some(serde_json::from_slice(&body)?))
+    Ok(Some(body))
 }
 
 pub fn write(output: &mut impl Write, reply: &Reply) -> Result<()> {
-    let body = serde_json::to_vec(reply)?;
+    // The length goes first, so the message is built whole; wiped afterwards.
+    let mut size = Counter(0);
+    serde_json::to_writer(&mut size, reply)?;
+    let mut body = Zeroizing::new(Vec::with_capacity(size.0));
+    serde_json::to_writer(&mut *body, reply)?;
     output.write_all(&u32::try_from(body.len())?.to_ne_bytes())?;
     output.write_all(&body)?;
     output.flush()?;
     Ok(())
+}
+
+struct Counter(usize);
+
+impl Write for Counter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
