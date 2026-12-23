@@ -8,9 +8,15 @@ importers:
 
   .:
     dependencies:
+      '@kryptopass/heuristics':
+        specifier: workspace:*
+        version: link:packages/heuristics
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:packages/page-messages
+      '@kryptopass/page-parser':
+        specifier: workspace:*
+        version: link:packages/page-parser
     devDependencies:
       typescript:
         specifier: ^5.9.3

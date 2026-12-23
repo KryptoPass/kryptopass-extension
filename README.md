@@ -24,7 +24,10 @@ Para otro navegador: `just install-host BraveSoftware/Brave-Browser`. Se quita c
 | Carpeta | Qué hace |
 |---|---|
 | `entrypoints/` | Entradas de WXT, sin lógica |
-| `lib/page/` | Encuentra el login y lo rellena; solo existe en la página tras el gesto |
+| `packages/page-messages/` | Tipos y validación de mensajes entre la página y la extensión |
+| `packages/page-parser/` | Describe los grupos de campos y conserva sus nodos en la página |
+| `packages/heuristics/` | Clasifica el formulario y propone destinos en el service worker |
+| `lib/page/` | Observa cambios y rellena los campos indicados tras un gesto |
 | `lib/background/` | Gesto, elección, seguimiento del login y conexión con el host |
 | `host/` | Programa nativo en Rust; muestra la notificación de Plasma |
 | `pages/` | Páginas de prueba |
@@ -32,11 +35,17 @@ Para otro navegador: `just install-host BraveSoftware/Brave-Browser`. Se quita c
 - Sin permiso para leer sitios: solo `activeTab`, la pestaña del gesto.
 - Sigue el login dos minutos, en la misma pestaña y el mismo origen, y entrega
   cada dato una vez.
-- Nunca envía el formulario, ni escribe en un campo con texto, ni rellena
-  registros o cambios de contraseña.
+- Si solo reconoce un posible usuario con foco, siempre pregunta qué cuenta usar.
+  Al elegirla se rellena el usuario y se sigue el acceso si aparece un paso claro.
+- Nunca envía el formulario ni escribe en un campo con texto. Se abstiene ante
+  señales de registro, recuperación o cambio de contraseña.
 
 ## Límites conocidos
 
 - Códigos repartidos en varias casillas, campos dentro de shadow DOM y logins en
   un `iframe`.
 - Un login que cambia de dominio necesita otro gesto.
+- Las reglas de texto están pensadas para español e inglés. Pueden confundir
+  formularios que no indiquen su propósito.
+- Si faltan el botón de envío y `current-password`, un botón de recuperación
+  junto al de acceso puede impedir el relleno.

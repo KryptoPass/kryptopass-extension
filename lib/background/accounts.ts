@@ -1,10 +1,10 @@
-import type { Values } from '../protocol';
+import type { Role } from '@kryptopass/heuristics';
 
 /** Invented accounts for the prototype. KryptoPass will own all of this. */
 export interface Account {
   id: string;
   label: string;
-  values: Values;
+  values: Partial<Record<Role, string>>;
 }
 
 const account = (label: string): Account => ({

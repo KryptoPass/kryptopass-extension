@@ -1,5 +1,5 @@
-import { answer, begin, forget, resume } from '../lib/background/login';
-import type { Offer } from '../lib/protocol';
+import { begin, changed, forget, NotificationError, resume } from '../lib/background/login';
+import { listen } from '../lib/background/page';
 
 const MENU = 'fill';
 
@@ -17,10 +17,9 @@ function gesture(tab: Browser.tabs.Tab | undefined): void {
   if (tab?.id === undefined) return;
   begin(tab.id).then(
     () => showStatus(),
-    (error: unknown) => {
-      console.error('fill failed', error);
-      return showStatus(browser.i18n.getMessage('hostMissing'));
-    },
+    (error: unknown) => showStatus(browser.i18n.getMessage(
+      error instanceof NotificationError ? 'hostMissing' : 'pageChanged',
+    )),
   );
 }
 
@@ -44,11 +43,5 @@ export default defineBackground(() => {
   });
   browser.tabs.onRemoved.addListener((tabId) => void forget(tabId));
 
-  browser.runtime.onMessage.addListener((message: Offer, sender, respond) => {
-    const tabId = sender.tab?.id;
-    if (message.type !== 'offer' || tabId === undefined || !sender.origin) return;
-    if (sender.frameId !== 0) return;
-    answer(tabId, sender.origin, message.hints).then(respond, () => respond({}));
-    return true;
-  });
+  listen(changed);
 });

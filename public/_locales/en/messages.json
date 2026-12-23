@@ -30,6 +30,10 @@
       }
     }
   },
+  "offerUsername": {
+    "message": "Fill username on $VALUE$ and continue signing in",
+    "placeholders": { "value": { "content": "$1" } }
+  },
   "more": {
     "message": "More…"
   },
@@ -43,6 +47,9 @@
   },
   "noFields": {
     "message": "No login fields on this page"
+  },
+  "pageChanged": {
+    "message": "Could not fill this page. Try again."
   },
   "blockedPage": {
     "message": "The browser does not allow filling on this page"

@@ -1,66 +1,91 @@
 import { browser } from 'wxt/browser';
-import type { Hint, Offer, PageState, Start, Values } from '../protocol';
+import { readCommand, type PageMessage, type PageReply } from '@kryptopass/page-messages';
+import { PageParser } from '@kryptopass/page-parser';
 import { fill } from './filler';
-import { findLogin } from './scanner';
 
-const SETTLE_MS = 100;
+const size = (text: string) => new TextEncoder().encode(text).length;
+const SETTLE_MS = 150;
 
-/** Lives in a page only after a gesture, and follows its login until it expires. */
 export class Agent {
-  private until = 0;
-  private busy = false;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private readonly refused = new Set<Hint>();
+  private readonly parser = new PageParser(document);
   private readonly observer = new MutationObserver(() => this.schedule());
+  private timer?: number;
+  private expiry?: number;
+  private until = 0;
+  private prepared?: { capture: number; refs: readonly number[] };
 
   constructor() {
-    browser.runtime.onMessage.addListener((message: Start) => {
-      if (message.type === 'start') this.start(message.until);
+    browser.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
+      if (sender.id !== browser.runtime.id || sender.tab) return;
+      const result = readCommand(raw, size);
+      if (!result.ok) return;
+      const command = result.message;
+      switch (command.type) {
+        case 'scan': {
+          this.prepared = undefined;
+          // Send separately so that the worker sees the browser's MessageSender.
+          browser.runtime.sendMessage(this.parser.scan()).then(
+            (accepted) => respond(accepted === true), () => respond(false),
+          );
+          return true;
+        }
+        case 'watch':
+          this.watch(command.until);
+          respond(true);
+          return;
+        case 'prepare': {
+          const { capture, refs } = command;
+          const ready = refs.every((ref) => this.parser.resolve(capture, ref) !== null);
+          this.prepared = ready ? { capture, refs } : undefined;
+          respond({ v: 1, type: 'prepared', capture, ready } satisfies PageReply);
+          return;
+        }
+        case 'fill': {
+          const { capture, writes, until } = command;
+          const plan = this.prepared;
+          this.prepared = undefined;
+          const matches = plan?.capture === capture && writes.length === plan.refs.length
+            && writes.every(({ ref }, i) => ref === plan.refs[i]);
+          const refs = matches ? fill(this.parser, capture, writes, until) : [];
+          respond({ v: 1, type: 'filled', capture, refs } satisfies PageReply);
+        }
+      }
     });
   }
 
-  describe(): PageState {
-    return { origin: location.origin, hints: [...findLogin().keys()] };
-  }
-
-  private start(until: number): void {
+  private watch(until: number): void {
     this.until = until;
-    this.refused.clear();
-    this.observer.observe(document, { subtree: true, childList: true, attributes: true });
-    setTimeout(() => this.stopIfExpired(), until - Date.now());
-    void this.offer();
-  }
-
-  private stopIfExpired(): boolean {
-    if (Date.now() < this.until) return false;
     this.observer.disconnect();
-    return true;
+    window.clearTimeout(this.expiry);
+    window.clearTimeout(this.timer);
+    this.timer = undefined;
+    const remaining = until - Date.now();
+    if (remaining <= 0) {
+      this.prepared = undefined;
+      this.parser.release();
+      return;
+    }
+    this.expiry = window.setTimeout(() => this.watch(0), remaining);
+    this.observer.observe(document, {
+      subtree: true, childList: true,
+      attributeFilter: [
+        'class', 'style', 'hidden', 'type', 'disabled', 'readonly', 'inert', 'open',
+        'aria-hidden', 'autocomplete', 'form', 'role',
+      ],
+    });
+    // The next step may already have appeared during the last input event.
+    this.schedule();
   }
 
   private schedule(): void {
     if (this.timer !== undefined) return;
-    this.timer = setTimeout(() => {
+    this.timer = window.setTimeout(() => {
       this.timer = undefined;
-      void this.offer();
+      if (Date.now() >= this.until) return this.watch(0);
+      const step = this.parser.changed();
+      if (!step) return;
+      const event: PageMessage = { v: 1, type: 'changed', step };
+      void browser.runtime.sendMessage(event).catch(() => this.watch(0));
     }, SETTLE_MS);
-  }
-
-  private async offer(): Promise<void> {
-    if (this.busy || this.stopIfExpired()) return;
-    const login = findLogin();
-    const hints = [...login]
-      .filter(([hint, input]) => input.value === '' && !this.refused.has(hint))
-      .map(([hint]) => hint);
-    if (hints.length === 0) return;
-
-    this.busy = true;
-    try {
-      const message: Offer = { type: 'offer', hints };
-      const values: Values = (await browser.runtime.sendMessage(message)) ?? {};
-      for (const hint of hints) this.refused.add(hint);
-      fill(login, values);
-    } finally {
-      this.busy = false;
-    }
   }
 }

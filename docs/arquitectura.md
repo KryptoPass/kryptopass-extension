@@ -1,6 +1,7 @@
 # Arquitectura
 
-Objetivo para cuando el prototipo se separe en paquetes; hoy no está así.
+El prototipo ya separa `page-messages`, `page-parser` y `heuristics`.
+El resto de los paquetes describe el objetivo.
 Primero se divide por **confianza** y después por **responsabilidad**.
 
 ## Zonas
@@ -74,11 +75,19 @@ packages/heuristics/
 Las reglas 1, 5 y 7 las comprueba la herramienta, no la revisión: dependencias
 declaradas por paquete y tipos distintos por zona (sin DOM en la extensión).
 
-## Qué cambia respecto al prototipo
+## Flujo actual
 
-- `lib/page/classifier.ts` y la puntuación de `scanner.ts` pasan a la extensión.
-- El origen que se muestra al elegir cuenta lo da hoy el content script. La
-  entrega sí se comprueba con el del navegador, pero deben ser el mismo.
-- Los mensajes se aceptan sin validar, y los DTO están escritos a mano en Rust y
-  en TypeScript.
-- `lib/background/login.ts` mezcla inyección, elección y sesión.
+1. La extensión inyecta el agente en el marco principal y envía `scan` al
+   documento devuelto por el navegador. Acepta una sola captura pendiente.
+   El origen de `MessageSender` sirve tanto para elegir cuenta como para entregar.
+2. El service worker valida la captura y clasifica los grupos. Una oferta de
+   usuario siempre requiere elegir cuenta; el siguiente paso debe ser un acceso
+   o una verificación. Una pantalla sin campos puede esperar hasta el vencimiento.
+3. `prepare` comprueba el destino. Si los nodos cambiaron, se permite una
+   captura nueva antes de entregar. La extensión serializa las operaciones por
+   pestaña y guarda los roles entregados antes de enviar `fill`.
+4. El agente verifica los nodos antes de escribir y avisa cuando aparecen otros
+   campos. `changed` solo solicita una lectura. La sesión conserva su plazo
+   original de dos minutos.
+
+La conexión al host y sus DTO siguen en el prototipo, escritos a mano.

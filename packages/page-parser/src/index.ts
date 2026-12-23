@@ -55,7 +55,7 @@ function describe(block: Block, count: number, first: number): Group {
   });
   const submit = block.actions.find((el) =>
     (el instanceof HTMLButtonElement || el instanceof HTMLInputElement)
-    && el.type === 'submit' && !el.matches(':disabled'));
+    && el.type === 'submit');
   return {
     id: first, source: block.source, heading: block.heading ? caption(block.heading) : '',
     submit: submit ? caption(submit) : '',
