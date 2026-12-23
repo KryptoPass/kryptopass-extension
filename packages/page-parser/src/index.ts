@@ -59,6 +59,7 @@ function describe(block: Block, id: number, count: number, first: number): Group
     && el.type === 'submit');
   return {
     id, source: block.source, heading: block.heading ? caption(block.heading) : '',
+    containerId: block.source === 'single' ? text(block.root.parentElement?.id ?? '') : '',
     submit: submit ? caption(submit) : '',
     actions: block.actions.slice(0, limits.actions).map(caption), fields, truncated,
   };

@@ -14,7 +14,7 @@ export type Block = {
 
 export function visible(node: Element): boolean {
   const box = node.getBoundingClientRect();
-  return node.isConnected && box.width > 1 && box.height > 1
+  return node.isConnected && !node.closest('[aria-hidden="true" i]') && box.width > 1 && box.height > 1
     && box.right + window.scrollX > 0 && box.bottom + window.scrollY > 0
     && node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
 }

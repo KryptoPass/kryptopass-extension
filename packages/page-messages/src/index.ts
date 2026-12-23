@@ -25,6 +25,7 @@ export type Field = Readonly<{
 export type Group = Readonly<{
   id: number;
   source: typeof sources[number];
+  containerId: string;
   heading: string;
   submit: string;
   actions: readonly string[];
@@ -92,9 +93,9 @@ function validInput(x: unknown): x is HeuristicsInput {
   const refs = new Set<number>();
   let focused = false;
   for (const group of x.groups) {
-    if (!record(group) || !keys(group, ['id', 'source', 'heading', 'submit', 'actions', 'fields', 'truncated'])
+    if (!record(group) || !keys(group, ['id', 'source', 'containerId', 'heading', 'submit', 'actions', 'fields', 'truncated'])
       || !integer(group.id) || ids.has(group.id) || !sources.some((s) => s === group.source)
-      || !text(group.heading) || !text(group.submit) || !strings(group.actions, limits.actions)
+      || !text(group.containerId) || !text(group.heading) || !text(group.submit) || !strings(group.actions, limits.actions)
       || typeof group.truncated !== 'boolean' || !Array.isArray(group.fields)
       || !group.fields.length || group.fields.length + refs.size > limits.fields
       || (group.source === 'single' && group.fields.length !== 1)) return false;

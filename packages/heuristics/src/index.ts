@@ -6,9 +6,10 @@ const signup = /\b(sign ?up|register|registration|create (an )?account|crear (un
 const change = /\b(change password|cambiar (la )?contrasena|actualizar contrasena)\b/;
 const recover = /\b(forgot|reset|recover\w*|recuper\w*|olvid\w*|restablec\w*)\b/;
 const newsletter = /\b(newsletter|subscribe\w*|boletin|suscri\w*)\b/;
-const login = /\b(sign ?in|log ?in|iniciar? sesion|acceder|accede a tu cuenta|entrar)\b/;
+const login = /\b(sign ?in|log ?in|sign on|log on|iniciar? sesion|acceder|accede a tu cuenta|entrar)\b/;
+const profile = /\b(first ?name|last ?name|full ?name|date of birth|birth ?date|nombre completo|apellido\w*|fecha de nacimiento|nome completo|data de nascimento)\b/;
 const newPassword = /\b(new|confirm|repeat|retype|nueva|confirmar|repetir|repit\w*) ?(password|pass|contrasena|clave)\b/;
-const code = /\b(otp|totp|2fa|mfa|one time code|verification code|codigo de (acceso|verificacion|seguridad))\b/;
+const code = /\b(verification code|codigo de (acceso|verificacion|seguridad))\b/;
 const user = /\b((user|login)( ?(name|id))?|usuario|cuenta)\b/;
 const email = /\b(e ?mail|correo)\b/;
 
@@ -29,7 +30,8 @@ function signals(field: Field) {
   const secret = field.type === 'password';
   const fresh = tokens.includes('new-password') || newPassword.test(label)
     || (secret && /\b(new|repeat|confirm|nueva|repetir|repit\w*)\b/.test(label));
-  const otp = tokens.includes('one-time-code') || code.test(label)
+  const strongCode = tokens.includes('one-time-code') || /\b(otp|totp|2fa|mfa|one time code)\b/.test(label);
+  const otp = strongCode || code.test(label)
     || (/\b(code|codigo)\b/.test(label) && field.inputMode === 'numeric'
       && field.maxLength !== null && field.maxLength >= 4 && field.maxLength <= 8);
   const username = tokens.includes('username') || user.test(label);
@@ -41,7 +43,7 @@ function signals(field: Field) {
   const role: Role | null = field.type === 'search' ? null
     : password ? 'password' : otp ? 'oneTimeCode' : username || mail ? 'username' : null;
   const explicit = tokens.some((t) => ['username', 'current-password', 'one-time-code'].includes(t));
-  return { field, label, role, fresh, conflict, username, mail, explicit };
+  return { field, label, role, fresh, conflict, username, mail, explicit, strongCode };
 }
 
 function abstain(group: number | null, reason: Reason, intent: Intent = 'uncertain'): Verdict {
@@ -52,16 +54,25 @@ function interpret(group: Group): Verdict {
   const { id } = group;
   if (group.truncated) return abstain(id, 'truncatedGroup');
   const fields = group.fields.map(signals);
+  const visible = fields.filter(({ field }) => field.visible);
+  const password = visible.find((s) => s.role === 'password');
   const loginHeading = signIn(group.heading);
   const loginContext = loginHeading || signIn(group.submit);
   const proven = loginContext || fields.some((s) => s.field.autocomplete.includes('current-password'));
+  // A help link can be nested inside the label of a credential.
+  const labels = fields.map(({ label, role }) => proven && password && (role === 'username' || role === 'password')
+    ? label.replace(/\b(forgot|olvid\w*)\b/g, '') : label);
   // Registration and recovery also use autocomplete=username. Only ignore
   // secondary actions when there is independent evidence of a sign-in.
-  const intent = words(group.heading, group.submit, ...fields.map((s) => s.label), ...(proven ? [] : group.actions));
+  const intent = words(group.heading, group.submit, group.containerId, ...labels, ...(proven ? [] : group.actions));
   if (newsletter.test(intent)) return abstain(id, 'newsletter', 'other');
   if (recover.test(intent)) return abstain(id, 'conflictingSignals', 'recovery');
   if (change.test(intent)) return abstain(id, 'newPassword', 'passwordChange');
   if (signup.test(intent)) return abstain(id, 'conflictingSignals', 'signup');
+  if (visible.some(({ field, label }) => profile.test(label)
+    || field.autocomplete.some((token) => ['given-name', 'family-name', 'bday'].includes(token)))) {
+    return abstain(id, 'conflictingSignals', 'signup');
+  }
   if (fields.some((s) => s.fresh)) {
     const current = fields.some((s) => s.role === 'password' && !s.fresh);
     return abstain(id, 'newPassword', current ? 'passwordChange' : 'signup');
@@ -69,14 +80,20 @@ function interpret(group: Group): Verdict {
   if (fields.filter((s) => s.role === 'password').length > 1) return abstain(id, 'multiplePasswords');
   if (fields.some((s) => s.conflict)) return abstain(id, 'conflictingSignals');
 
-  const visible = fields.filter(({ field }) => field.visible);
   const [identifier, secret] = visible;
-  const inferred = proven && visible.length === 2 && identifier?.field.type === 'text'
-    && !identifier.role && secret?.role === 'password' && !identifier.field.autocomplete.length;
+  const inferred = visible.length === 2 && identifier?.field.type === 'text'
+    && !identifier.role && secret?.role === 'password'
+    && identifier.field.autocomplete.every((token) => token === 'off')
+    && (proven || group.actions.some((action) => /^(sign in|log in|login|entrar)$/.test(words(action).trim())));
   if (inferred) identifier.role = 'username';
+  // Beside a password, "verification code" often means an image CAPTCHA.
+  if (password) {
+    for (const item of visible) {
+      if (item.role === 'oneTimeCode' && !item.strongCode) item.role = null;
+    }
+  }
   const users = visible.filter((s) => s.role === 'username');
   const codes = visible.filter((s) => s.role === 'oneTimeCode');
-  const password = visible.find((s) => s.role === 'password');
   if (users.length > 1 || codes.length > 1 || codes.some((s) => s.field.maxLength === 1)) {
     return abstain(id, 'ambiguousField');
   }
