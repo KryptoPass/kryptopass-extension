@@ -1,0 +1,50 @@
+{
+  "name": {
+    "message": "KryptoPass"
+  },
+  "description": {
+    "message": "Rellena accesos con KryptoPass. No toca la página hasta que lo pides."
+  },
+  "fill": {
+    "message": "Rellenar con KryptoPass"
+  },
+  "fillShortcut": {
+    "message": "Rellenar con KryptoPass ($VALUE$)",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "fillNoShortcut": {
+    "message": "Rellenar con KryptoPass (atajo sin asignar)"
+  },
+  "hostMissing": {
+    "message": "No se pudo conectar con KryptoPass"
+  },
+  "fillIn": {
+    "message": "Rellenar en $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "more": {
+    "message": "Más…"
+  },
+  "noAccounts": {
+    "message": "Sin cuentas para $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "noFields": {
+    "message": "No hay campos de acceso en esta página"
+  },
+  "blockedPage": {
+    "message": "El navegador no permite rellenar en esta página"
+  }
+}

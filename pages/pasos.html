@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Dos pasos</title>
+<link rel="stylesheet" href="style.css">
+<script src="next.js"></script>
+<h1>Dos pasos</h1>
+<form method="dialog" data-next="codigo.html"><div><label>Correo o usuario<input name="username" autocomplete="username" autofocus></label></div><div hidden><label>Contraseña<input name="password" type="password" autocomplete="current-password"></label></div><button>Siguiente</button></form>
+<script>
+const [, second] = document.querySelectorAll('form > div');
+document.querySelector('form').addEventListener('submit', (event) => {
+  if (!second.hidden) return;
+  event.preventDefault();
+  second.hidden = false;
+  second.querySelector('input').focus();
+});
+</script>
+<p><a href="index.html">Todas las pruebas</a></p>
+</html>

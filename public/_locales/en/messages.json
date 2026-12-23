@@ -1,0 +1,50 @@
+{
+  "name": {
+    "message": "KryptoPass"
+  },
+  "description": {
+    "message": "Fills logins with KryptoPass. Leaves the page alone until you ask."
+  },
+  "fill": {
+    "message": "Fill with KryptoPass"
+  },
+  "fillShortcut": {
+    "message": "Fill with KryptoPass ($VALUE$)",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "fillNoShortcut": {
+    "message": "Fill with KryptoPass (no shortcut assigned)"
+  },
+  "hostMissing": {
+    "message": "Could not connect to KryptoPass"
+  },
+  "fillIn": {
+    "message": "Fill in $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "more": {
+    "message": "More…"
+  },
+  "noAccounts": {
+    "message": "No accounts for $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "noFields": {
+    "message": "No login fields on this page"
+  },
+  "blockedPage": {
+    "message": "The browser does not allow filling on this page"
+  }
+}
