@@ -1,5 +1,6 @@
 export const limits = {
   groups: 32, fields: 128, actions: 16, tokens: 8, text: 96, bytes: 64 * 1024,
+  codeCells: 8,
 } as const;
 
 const types = ['text', 'email', 'password', 'tel', 'number', 'search'] as const;
@@ -120,7 +121,7 @@ export function readPageMessage(x: unknown, size: Size): Result<PageMessage> {
 }
 
 function validRefs(x: unknown, min = 1): x is number[] {
-  return Array.isArray(x) && x.length >= min && x.length <= 3
+  return Array.isArray(x) && x.length >= min && x.length <= limits.codeCells
     && x.every(integer) && new Set(x).size === x.length;
 }
 
@@ -136,9 +137,10 @@ export function readPageReply(x: unknown): Result<PageReply> {
 }
 
 function validWrites(x: unknown): x is Write[] {
-  return Array.isArray(x) && x.length > 0 && x.length <= 3
+  return Array.isArray(x) && x.length > 0 && x.length <= limits.codeCells
     && x.every((w) => record(w) && keys(w, ['ref', 'value']) && integer(w.ref)
-      && typeof w.value === 'string' && w.value.length > 0 && w.value.length <= limits.bytes)
+      && typeof w.value === 'string' && w.value.length > 0 && w.value.length <= limits.bytes
+      && (x.length <= 3 || /^[0-9]$/.test(w.value)))
     && validRefs(x.map((w) => w.ref));
 }
 

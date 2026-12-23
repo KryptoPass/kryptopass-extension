@@ -37,13 +37,13 @@ export function decide(previous: Session | undefined, at: Location, verdict: Ver
   if (previous && (at.origin !== previous.origin || now >= previous.until)) return { type: 'stop' };
   if (verdict.kind === 'offerUsername') {
     return previous ? { type: 'stop' }
-      : { type: 'request', gesture: written.includes(verdict.candidate.ref) ? 'change' : 'guess',
+      : { type: 'request', gesture: written.includes(verdict.candidate.refs[0]) ? 'change' : 'guess',
           targets: [verdict.candidate] };
   }
   if (verdict.kind === 'match') {
     const targets = verdict.targets.filter(({ role }) =>
       !previous?.given.includes(role) && !previous?.missing.includes(role));
-    const change = targets.some(({ ref }) => written.includes(ref));
+    const change = targets.some(({ refs }) => refs.some((ref) => written.includes(ref)));
     if (change && previous) return { type: 'stop' };
     if (targets.length) return { type: 'request', gesture: change ? 'change' : 'login', targets };
   }

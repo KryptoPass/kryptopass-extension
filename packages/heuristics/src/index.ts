@@ -1,4 +1,4 @@
-import type { Field, Group, HeuristicsInput } from '@kryptopass/page-messages';
+import { limits, type Field, type Group, type HeuristicsInput } from '@kryptopass/page-messages';
 import type { Intent, Reason, Role, Target, Verdict } from './verdict';
 export type { Intent, Reason, Role, Target, Verdict } from './verdict';
 
@@ -10,6 +10,7 @@ const login = /\b(sign ?in|log ?in|sign on|log on|iniciar? sesion|acceder|accede
 const profile = /\b(first ?name|last ?name|full ?name|date of birth|birth ?date|nombre completo|apellido\w*|fecha de nacimiento|nome completo|data de nascimento)\b/;
 const newPassword = /\b(new|confirm|repeat|retype|nueva|confirmar|repetir|repit\w*) ?(password|pass|contrasena|clave)\b/;
 const code = /\b(verification code|codigo de (acceso|verificacion|seguridad))\b/;
+const otpLabel = /\b(otp|totp|2fa|mfa|one time code)\b/;
 const user = /\b((user|login)( ?(name|id))?|usuario|cuenta)\b/;
 const email = /\b(e ?mail|correo)\b/;
 
@@ -30,7 +31,7 @@ function signals(field: Field) {
   const secret = field.type === 'password';
   const fresh = tokens.includes('new-password') || newPassword.test(label)
     || (secret && /\b(new|repeat|confirm|nueva|repetir|repit\w*)\b/.test(label));
-  const strongCode = tokens.includes('one-time-code') || /\b(otp|totp|2fa|mfa|one time code)\b/.test(label);
+  const strongCode = tokens.includes('one-time-code') || otpLabel.test(label);
   const otp = strongCode || code.test(label)
     || (/\b(code|codigo)\b/.test(label) && field.inputMode === 'numeric'
       && field.maxLength !== null && field.maxLength >= 4 && field.maxLength <= 8);
@@ -48,6 +49,29 @@ function signals(field: Field) {
 
 function abstain(group: number | null, reason: Reason, intent: Intent = 'uncertain'): Verdict {
   return { kind: 'abstain', intent, group, reasons: [reason] };
+}
+
+function splitCode(group: Group, cells: ReturnType<typeof signals>[]): Verdict {
+  const { id } = group;
+  const heading = words(group.heading);
+  const explicit = cells.some((s) => s.field.autocomplete.includes('one-time-code'));
+  const [first, ...rest] = cells;
+  if (!first || cells.length < 4 || cells.length > limits.codeCells || cells.length !== group.fields.length
+    || /\b(captcha|pin|cvv|cvc)\b/.test(heading)
+    || !(explicit || code.test(heading) || otpLabel.test(heading) || cells.some((s) => s.role === 'oneTimeCode'))
+    || !cells.every(({ field, role, label }) =>
+      field.maxLength === 1 && (field.type === 'text' || field.type === 'tel')
+      && (role === null || role === 'oneTimeCode') && !/\b(captcha|pin|cvv|cvc)\b/.test(label)
+      && field.autocomplete.every((token) => token === 'one-time-code' || token === 'off')
+      && (explicit || field.inputMode === 'numeric' || field.type === 'tel'))) {
+    return abstain(id, 'ambiguousField');
+  }
+  if (cells.some(({ field }) => !field.editable)) return abstain(id, 'ineligibleField');
+  if (cells.some(({ field }) => !field.empty)) return abstain(id, 'filledFields');
+  return {
+    kind: 'match', intent: 'verification', group: id, reasons: [explicit ? 'autocomplete' : 'fieldLayout'],
+    targets: [{ role: 'oneTimeCode', refs: [first.field.ref, ...rest.map((s) => s.field.ref)] }],
+  };
 }
 
 function interpret(group: Group): Verdict {
@@ -79,6 +103,7 @@ function interpret(group: Group): Verdict {
   }
   if (fields.filter((s) => s.role === 'password').length > 1) return abstain(id, 'multiplePasswords');
   if (fields.some((s) => s.conflict)) return abstain(id, 'conflictingSignals');
+  if (visible.some((s) => s.field.maxLength === 1)) return splitCode(group, visible);
 
   const [identifier, secret] = visible;
   const inferred = visible.length === 2 && identifier?.field.type === 'text'
@@ -94,7 +119,7 @@ function interpret(group: Group): Verdict {
   }
   const users = visible.filter((s) => s.role === 'username');
   const codes = visible.filter((s) => s.role === 'oneTimeCode');
-  if (users.length > 1 || codes.length > 1 || codes.some((s) => s.field.maxLength === 1)) {
+  if (users.length > 1 || codes.length > 1) {
     return abstain(id, 'ambiguousField');
   }
   const targets = visible.filter((s) => s.role);
@@ -125,18 +150,18 @@ function interpret(group: Group): Verdict {
       return {
         kind: 'offerUsername', intent: 'uncertain', group: id,
         reasons: [account.mail ? 'emailOnly' : 'insufficientEvidence'],
-        candidate: { ref: account.field.ref, role: 'username' },
+        candidate: { refs: [account.field.ref], role: 'username' },
       };
     }
   }
   if (first.role === 'oneTimeCode' && eligible.length === 1) {
     return {
       kind: 'match', intent: 'verification', group: id, reasons: [reason],
-      targets: [{ ref: first.field.ref, role: 'oneTimeCode' }],
+      targets: [{ refs: [first.field.ref], role: 'oneTimeCode' }],
     };
   }
   if (codes.length && !password) return abstain(id, 'conflictingSignals');
-  const target = (s: typeof first): Target => ({ ref: s.field.ref, role: s.role! });
+  const target = (s: typeof first): Target => ({ refs: [s.field.ref], role: s.role! });
   return {
     kind: 'match', intent: 'login', group: id,
     reasons: [account?.mail && !account.username && !password

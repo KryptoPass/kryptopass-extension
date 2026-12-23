@@ -45,10 +45,10 @@ function location(page: pages.Page): Location {
   return { origin: page.origin, documentId: page.documentId, step: page.snapshot.step };
 }
 
-function groupDescription(page: pages.Page, verdict: Verdict) {
+function groupDescription(page: pages.Page, verdict: Verdict, targets: readonly Target[]) {
   const group = page.snapshot.input.groups.find((item) => item.id === verdict.group);
-  return JSON.stringify(group?.fields.map(({ type, name, autocomplete, written, empty }) =>
-    [type, name, autocomplete, written, empty]));
+  return JSON.stringify(group?.fields.map(({ ref, type, name, autocomplete, maxLength, written, empty }) =>
+    [type, name, autocomplete, maxLength, written, empty, targets.find((t) => t.refs.includes(ref))?.role]));
 }
 
 function decision(page: pages.Page, verdict: Verdict, previous?: Session) {
@@ -64,11 +64,10 @@ async function recheck(page: pages.Page, verdict: Verdict, targets: readonly Tar
   const fresh = await pages.scan(page, !previous);
   if (signal.aborted || fresh.origin !== page.origin || fresh.documentId !== page.documentId) return;
   const current = classify(fresh.snapshot.input);
-  if (current.kind !== verdict.kind || current.intent !== verdict.intent || current.group !== verdict.group
-    || groupDescription(page, verdict) !== groupDescription(fresh, current)) return;
+  if (current.kind !== verdict.kind || current.intent !== verdict.intent || current.group !== verdict.group) return;
   const plan = decision(fresh, current, previous);
   if (plan.type !== 'request' || plan.targets.length !== targets.length
-    || !targets.every(({ role }, i) => role === plan.targets[i]?.role)) return;
+    || groupDescription(page, verdict, targets) !== groupDescription(fresh, current, plan.targets)) return;
   return { page: fresh, targets: plan.targets };
 }
 
@@ -92,7 +91,7 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   }
 
   const fields = plan.targets.map(({ role }) => role);
-  if (!await pages.prepare(page, plan.targets.map(({ ref }) => ref))) throw new Error('page changed');
+  if (!await pages.prepare(page, plan.targets.flatMap(({ refs }) => refs))) throw new Error('page changed');
   if (signal.aborted) return stop(page);
   // Remove the prior state while Continue is outstanding. If the worker dies
   // mid-request, it cannot retry fields whose delivery is unknown.
@@ -120,9 +119,14 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
     throw new Error('incomplete replacement');
   }
   const session = record(previous, location(checked.page), reply.ticket, fields, received, receivedAt);
-  const writes = checked.targets.flatMap(({ role, ref }) => {
+  const writes = checked.targets.flatMap(({ role, refs }) => {
     const value = reply.values[role];
-    return value === undefined ? [] : [{ ref, value }];
+    if (value === undefined) return [];
+    if (refs.length === 1) return [{ ref: refs[0], value }];
+    if (role !== 'oneTimeCode' || value.length !== refs.length || !/^[0-9]+$/.test(value)) {
+      throw new Error('code does not fit');
+    }
+    return refs.map((ref, index) => ({ ref, value: value[index]! }));
   });
   if (writes.length && !await pages.prepare(checked.page, writes.map(({ ref }) => ref))) {
     throw new Error('page changed');

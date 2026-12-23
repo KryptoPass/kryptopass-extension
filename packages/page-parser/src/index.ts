@@ -157,9 +157,14 @@ export class PageParser {
     for (const [i, field] of now.group.fields.entries()) {
       const prev = before.group.fields[i]!;
       if (bindings.get(field.ref)?.node !== this.bindings.get(prev.ref)?.node
+        || field.maxLength !== prev.maxLength || field.name !== prev.name
         || field.type !== prev.type || field.autocomplete.join(' ') !== prev.autocomplete.join(' ')) return null;
     }
-    if (!afterWrite && description(now.group) !== description(before.group)) return null;
+    if (afterWrite && before.field.maxLength === 1) {
+      // Only the earlier cells may have changed content since preparation.
+      const fields = before.group.fields.map((field) => ({ ...field, empty: field.ref >= ref }));
+      if (description(now.group) !== description({ ...before.group, fields })) return null;
+    } else if (!afterWrite && description(now.group) !== description(before.group)) return null;
     return now.node;
   }
 

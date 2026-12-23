@@ -51,13 +51,15 @@ El atajo se cambia en `brave://extensions/shortcuts`.
   espera un paso claro. Una segunda oferta de usuario termina la sesión.
 - No envía el formulario. Se abstiene ante señales de registro, recuperación
   o cambio de contraseña. Una abstención durante un acceso conserva el plazo.
+- Un código numérico puede ocupar de cuatro a ocho casillas individuales
+  vacías del mismo grupo. Deben indicar que es un código de verificación y
+  coincidir en número con sus dígitos.
 - La insignia `!` indica un problema. El título del botón explica si falló la
   conexión o si no se pudo completar el relleno.
 
 ## Límites conocidos
 
-- Códigos repartidos en varias casillas, campos dentro de shadow DOM y logins en
-  un `iframe`.
+- Campos dentro de shadow DOM y accesos en un `iframe`.
 - Un login que cambia de dominio necesita otro gesto.
 - Las reglas de texto están pensadas para español e inglés. Pueden confundir
   formularios que no indiquen su propósito.
