@@ -1,5 +1,5 @@
 export const limits = {
-  groups: 32, fields: 128, actions: 4, tokens: 8, text: 96, bytes: 64 * 1024,
+  groups: 32, fields: 128, actions: 16, tokens: 8, text: 96, bytes: 64 * 1024,
 } as const;
 
 const types = ['text', 'email', 'password', 'tel', 'number', 'search'] as const;
@@ -40,6 +40,9 @@ export type Snapshot = Readonly<{
 }>;
 export type PageMessage = Snapshot | Readonly<{ v: 1; type: 'changed'; step: number }>;
 export type Write = Readonly<{ ref: number; value: string }>;
+export type PageReply =
+  | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean }>
+  | Readonly<{ v: 1; type: 'filled'; capture: number; refs: readonly number[] }>;
 export type Command =
   | Readonly<{ v: 1; type: 'scan' }>
   | Readonly<{ v: 1; type: 'watch'; until: number }>
@@ -112,9 +115,20 @@ export function readPageMessage(x: unknown, size: Size): Result<PageMessage> {
   return sized({ v: 1, type: 'snapshot', capture: x.capture, step: x.step, input: x.input }, size);
 }
 
-function validRefs(x: unknown): x is number[] {
-  return Array.isArray(x) && x.length > 0 && x.length <= 3
+function validRefs(x: unknown, min = 1): x is number[] {
+  return Array.isArray(x) && x.length >= min && x.length <= 3
     && x.every(integer) && new Set(x).size === x.length;
+}
+
+export function readPageReply(x: unknown): Result<PageReply> {
+  if (!record(x) || x.v !== 1 || !integer(x.capture)) return invalid;
+  if (x.type === 'prepared' && keys(x, ['v', 'type', 'capture', 'ready']) && typeof x.ready === 'boolean') {
+    return { ok: true, message: { v: 1, type: 'prepared', capture: x.capture, ready: x.ready } };
+  }
+  if (x.type === 'filled' && keys(x, ['v', 'type', 'capture', 'refs']) && validRefs(x.refs, 0)) {
+    return { ok: true, message: { v: 1, type: 'filled', capture: x.capture, refs: x.refs } };
+  }
+  return invalid;
 }
 
 function validWrites(x: unknown): x is Write[] {

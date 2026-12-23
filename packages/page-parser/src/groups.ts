@@ -15,6 +15,7 @@ export type Block = {
 export function visible(node: Element): boolean {
   const box = node.getBoundingClientRect();
   return node.isConnected && box.width > 1 && box.height > 1
+    && box.right + window.scrollX > 0 && box.bottom + window.scrollY > 0
     && node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
 }
 
@@ -68,15 +69,13 @@ export function blocks(doc: Document): Block[] | null {
   const inputs: Input[] = [];
   const buttons: Element[] = [];
   const headings: Element[] = [];
-  const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_ELEMENT);
-  let count = 0;
-  for (let curr = walker.nextNode(); curr; curr = walker.nextNode()) {
-    if (++count > 12000) return null;
-    const node = curr as Element;
+  const controls = doc.querySelectorAll(`input,${button},${heading}`);
+  if (controls.length > 12000) return null;
+  for (const node of controls) {
     if (node instanceof HTMLInputElement && isFieldType(node.type)) {
       inputs.push({ node, type: node.type });
-    } else if (node.matches(button)) buttons.push(node);
-    else if (node.matches(heading)) headings.push(node);
+    } else if (Element.prototype.matches.call(node, button)) buttons.push(node);
+    else if (Element.prototype.matches.call(node, heading)) headings.push(node);
     if (inputs.length > 512 || buttons.length + headings.length > 512) return null;
   }
   const free = inputs.filter(({ node }) => !owner(node));

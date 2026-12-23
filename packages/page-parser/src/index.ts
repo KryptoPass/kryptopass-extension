@@ -6,12 +6,16 @@ type Reading = { input: Snapshot['input']; bindings: Map<number, Binding> };
 
 function describe(block: Block, count: number, first: number): Group {
   let truncated = count < block.inputs.length || block.actions.length > limits.actions;
-  function text(raw: string): string {
-    if (raw.length > limits.text) truncated = true;
-    return raw.slice(0, limits.text).trim();
+  function text(raw: string, critical = true): string {
+    const clean = raw.replace(/\s+/g, ' ').trim();
+    if (critical && clean.length > limits.text) truncated = true;
+    return clean.slice(0, limits.text);
   }
   function caption(node: Element): string {
     if (node.getAttribute('aria-label')) return text(node.getAttribute('aria-label')!);
+    if (node instanceof HTMLInputElement && (node.type === 'submit' || node.type === 'button')) {
+      return text(node.getAttribute('value') ?? '');
+    }
     const excluded = 'input,textarea,select,script,style,[contenteditable]';
     if (node.closest(excluded)) return '';
     const walker = node.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT);
@@ -23,8 +27,8 @@ function describe(block: Block, count: number, first: number): Group {
         break;
       }
       if (child.parentElement?.closest(excluded)) continue;
-      raw += child.nodeValue?.slice(0, limits.text + 1) ?? '';
-      if (raw.length > limits.text) break;
+      raw = (raw + (child.nodeValue ?? '')).replace(/\s+/g, ' ');
+      if (raw.trim().length > limits.text) break;
     }
     return text(raw);
   }
@@ -41,8 +45,9 @@ function describe(block: Block, count: number, first: number): Group {
       .split(/\s+/, limits.tokens + 1).filter(Boolean);
     if (tokens.length > limits.tokens) truncated = true;
     return {
-      ref: first + i, type, autocomplete: tokens.slice(0, limits.tokens).map(text),
-      name: text(node.name), id: text(node.id), label: label(node), placeholder: text(node.placeholder),
+      ref: first + i, type, autocomplete: tokens.slice(0, limits.tokens).map((token) => text(token)),
+      name: text(node.name, false), id: text(node.id, false), label: label(node),
+      placeholder: text(node.placeholder, false),
       maxLength: node.maxLength < 0 ? null : node.maxLength, inputMode: text(node.inputMode),
       visible: visible(node), editable: !node.matches(':disabled') && !node.readOnly && !node.closest('[inert]'),
       empty: node.value === '', focused: node === node.ownerDocument.activeElement,
@@ -75,9 +80,10 @@ function available({ field, group }: Binding): boolean {
   return !group.truncated && field.visible && field.editable && field.empty;
 }
 
-/** Focus and emptiness can change when an earlier field is filled. */
+/** Ignore numbering and focus changes while a notification is open. */
 function description(group: Group): string {
-  return JSON.stringify(group, (key, value) => key === 'focused' || key === 'empty' ? undefined : value);
+  return JSON.stringify({ ...group, id: 0 }, (key, value) =>
+    key === 'focused' || key === 'ref' ? undefined : value);
 }
 
 export class PageParser {
@@ -115,12 +121,19 @@ export class PageParser {
     return { ...snapshot, input: { groups: [], incomplete: true } };
   }
 
-  resolve(capture: number, ref: number): HTMLInputElement | null {
+  resolve(capture: number, ref: number, afterWrite = false): HTMLInputElement | null {
     const before = this.bindings.get(ref);
     if (this.capture !== capture || !before || !available(before)) return null;
-    const now = read(this.doc).bindings.get(ref);
-    if (!now || !available(now) || now.node !== before.node || now.root !== before.root
-      || description(now.group) !== description(before.group)) return null;
+    const { bindings } = read(this.doc);
+    const now = [...bindings.values()].find((b) => b.node === before.node);
+    if (!now || !available(now) || now.root !== before.root
+      || now.group.fields.length !== before.group.fields.length) return null;
+    for (const [i, field] of now.group.fields.entries()) {
+      const prev = before.group.fields[i]!;
+      if (bindings.get(field.ref)?.node !== this.bindings.get(prev.ref)?.node
+        || field.type !== prev.type || field.autocomplete.join(' ') !== prev.autocomplete.join(' ')) return null;
+    }
+    if (!afterWrite && description(now.group) !== description(before.group)) return null;
     return now.node;
   }
 
