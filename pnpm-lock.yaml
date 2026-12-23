@@ -22,6 +22,12 @@ importers:
         specifier: ^0.21.5
         version: 0.21.5(rolldown@1.5.1)(typescript@5.9.3)(vite@8.4.5(jiti@2.7.0))
 
+  packages/heuristics:
+    dependencies:
+      '@kryptopass/page-messages':
+        specifier: workspace:*
+        version: link:../page-messages
+
   packages/page-messages: {}
 
   packages/page-parser:
