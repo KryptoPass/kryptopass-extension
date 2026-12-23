@@ -6,7 +6,7 @@ const signup = /\b(sign ?up|register|registration|create (an )?account|crear (un
 const change = /\b(change password|cambiar (la )?contrasena|actualizar contrasena)\b/;
 const recover = /\b(forgot|reset|recover\w*|recuper\w*|olvid\w*|restablec\w*)\b/;
 const newsletter = /\b(newsletter|subscribe\w*|boletin|suscri\w*)\b/;
-const login = /\b(sign ?in|log ?in|iniciar sesion|acceder|entrar)\b/;
+const login = /\b(sign ?in|log ?in|iniciar? sesion|acceder|accede a tu cuenta|entrar)\b/;
 const newPassword = /\b(new|confirm|repeat|retype|nueva|confirmar|repetir|repit\w*) ?(password|pass|contrasena|clave)\b/;
 const code = /\b(otp|totp|2fa|mfa|one time code|verification code|codigo de (acceso|verificacion|seguridad))\b/;
 const user = /\b((user|login)( ?(name|id))?|usuario|cuenta)\b/;
@@ -15,6 +15,12 @@ const email = /\b(e ?mail|correo)\b/;
 function words(...parts: string[]): string {
   return parts.join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').normalize('NFD')
     .replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+}
+
+function signIn(text: string): boolean {
+  const label = words(text).trim();
+  // "Accede" alone is a sign-in action, but "Accede a promociones" is not.
+  return label === 'accede' || login.test(label);
 }
 
 function signals(field: Field) {
@@ -46,10 +52,12 @@ function interpret(group: Group): Verdict {
   const { id } = group;
   if (group.truncated) return abstain(id, 'truncatedGroup');
   const fields = group.fields.map(signals);
-  const context = words(group.heading, group.submit);
-  const proven = login.test(context) || fields.some((s) => s.field.autocomplete.includes('current-password'));
-  // Secondary links to registration or recovery often accompany a sign-in button.
-  const intent = words(context, ...fields.map((s) => s.label), ...(proven ? [] : group.actions));
+  const loginHeading = signIn(group.heading);
+  const loginContext = loginHeading || signIn(group.submit);
+  const proven = loginContext || fields.some((s) => s.field.autocomplete.includes('current-password'));
+  // Registration and recovery also use autocomplete=username. Only ignore
+  // secondary actions when there is independent evidence of a sign-in.
+  const intent = words(group.heading, group.submit, ...fields.map((s) => s.label), ...(proven ? [] : group.actions));
   if (newsletter.test(intent)) return abstain(id, 'newsletter', 'other');
   if (recover.test(intent)) return abstain(id, 'conflictingSignals', 'recovery');
   if (change.test(intent)) return abstain(id, 'newPassword', 'passwordChange');
@@ -89,7 +97,7 @@ function interpret(group: Group): Verdict {
   if (isolated && !account && !first.explicit) return abstain(id, 'insufficientEvidence');
   if (!password && !codes.length && account && (isolated || (account.mail && !account.username))) {
     if (visible.length !== 1) return abstain(id, 'ambiguousField');
-    if (!login.test(context)) {
+    if (!loginContext) {
       if (!account.field.focused) return abstain(id, 'insufficientEvidence');
       return {
         kind: 'offerUsername', intent: 'uncertain', group: id,
@@ -109,7 +117,7 @@ function interpret(group: Group): Verdict {
   return {
     kind: 'match', intent: 'login', group: id,
     reasons: [account?.mail && !account.username && !password
-      ? login.test(words(group.heading)) ? 'heading' : 'action' : reason],
+      ? loginHeading ? 'heading' : 'action' : reason],
     targets: [target(first), ...eligible.slice(1).map(target)],
   };
 }

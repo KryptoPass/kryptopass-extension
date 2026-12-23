@@ -34,6 +34,20 @@ function source(root: Element): Group['source'] {
   return root instanceof HTMLInputElement ? 'single' : 'container';
 }
 
+// Some first steps put the title just outside the form. Don't extend that
+// context to a password or a form with several visible fields.
+function precedingHeading(block: Block, headings: Element[]): Element | undefined {
+  const fields = block.inputs.filter(({ node }) => visible(node));
+  if (fields.length !== 1 || !['text', 'email', 'tel'].includes(fields[0]!.type)) return;
+  const region = 'main, [role="main"], section, article, nav, aside, footer, body, ' + boundary;
+  const section = block.root.parentElement?.closest(region);
+  if (!section || section.matches(boundary)) return;
+  const titles = headings.filter((node) => node.closest(region) === section && visible(node));
+  const title = titles[0];
+  if (titles.length !== 1 || !title) return;
+  if (title.compareDocumentPosition(block.root) & Node.DOCUMENT_POSITION_FOLLOWING) return title;
+}
+
 /** Only unowned fields can form an implicit group. Never span an existing group. */
 function containers(free: Input[], buttons: Element[]): Map<Element, Element> | null {
   const candidates = new Map<Element, Input[]>();
@@ -108,5 +122,12 @@ export function blocks(doc: Document): Block[] | null {
     const block = find(node);
     if (block && visible(node)) block.actions.push(node);
   }
-  return [...byRoot.values()];
+  const groups = [...byRoot.values()];
+  const only = groups[0];
+  if (groups.length === 1 && only && !only.heading
+    && (only.source === 'form' || only.source === 'role-form')) {
+    const title = precedingHeading(only, headings);
+    if (title) only.heading = title;
+  }
+  return groups;
 }

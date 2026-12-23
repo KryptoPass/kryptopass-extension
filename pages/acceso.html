@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Acceso con acciones secundarias</title>
+<link rel="stylesheet" href="style.css">
+<script src="next.js"></script>
+<main>
+  <h1>Accede a tu cuenta</h1>
+  <form method="dialog" data-next="clave.html">
+    <label>Correo electrónico o teléfono
+      <input name="identifier" type="email" autocomplete="username webauthn" autofocus>
+    </label>
+    <button type="button">¿Olvidaste el correo?</button>
+    <button type="button">Crear cuenta</button>
+    <button>Siguiente</button>
+  </form>
+</main>
+<p><a href="index.html">Todas las pruebas</a></p>
+</html>
