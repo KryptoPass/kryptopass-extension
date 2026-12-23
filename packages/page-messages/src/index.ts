@@ -1,0 +1,150 @@
+export const limits = {
+  groups: 32, fields: 128, actions: 4, tokens: 8, text: 96, bytes: 64 * 1024,
+} as const;
+
+const types = ['text', 'email', 'password', 'tel', 'number', 'search'] as const;
+const sources = ['form', 'role-form', 'dialog', 'container', 'single'] as const;
+
+export type Field = Readonly<{
+  ref: number;
+  type: typeof types[number];
+  autocomplete: readonly string[];
+  name: string;
+  id: string;
+  label: string;
+  placeholder: string;
+  maxLength: number | null;
+  inputMode: string;
+  visible: boolean;
+  editable: boolean;
+  empty: boolean;
+  focused: boolean;
+}>;
+
+export type Group = Readonly<{
+  id: number;
+  source: typeof sources[number];
+  heading: string;
+  actions: readonly string[];
+  fields: readonly Field[];
+  truncated: boolean;
+}>;
+
+export type HeuristicsInput = Readonly<{ groups: readonly Group[]; incomplete: boolean }>;
+export type Snapshot = Readonly<{
+  v: 1;
+  type: 'snapshot';
+  capture: number;
+  step: number;
+  input: HeuristicsInput;
+}>;
+export type PageMessage = Snapshot | Readonly<{ v: 1; type: 'changed'; step: number }>;
+export type Write = Readonly<{ ref: number; value: string }>;
+export type Command =
+  | Readonly<{ v: 1; type: 'scan' }>
+  | Readonly<{ v: 1; type: 'watch'; until: number }>
+  | Readonly<{ v: 1; type: 'prepare'; capture: number; refs: readonly number[] }>
+  | Readonly<{ v: 1; type: 'fill'; capture: number; until: number; writes: readonly Write[] }>;
+
+type Size = (json: string) => number;
+type Result<T> = { ok: true; message: T } | { ok: false; error: 'invalid' | 'tooLarge' };
+const invalid = { ok: false, error: 'invalid' } as const;
+
+function sized<T extends PageMessage | Command>(message: T, size: Size): Result<T> {
+  return size(JSON.stringify(message)) <= limits.bytes
+    ? { ok: true, message }
+    : { ok: false, error: 'tooLarge' };
+}
+
+type ObjectData = Record<string, unknown>;
+const record = (x: unknown): x is ObjectData =>
+  typeof x === 'object' && x !== null && !Array.isArray(x);
+const keys = (x: ObjectData, names: string[]) =>
+  Object.keys(x).length === names.length && names.every((name) => Object.hasOwn(x, name));
+const integer = (x: unknown): x is number =>
+  typeof x === 'number' && Number.isSafeInteger(x) && x > 0;
+const text = (x: unknown): x is string => typeof x === 'string' && x.length <= limits.text;
+const strings = (x: unknown, max: number) => Array.isArray(x) && x.length <= max && x.every(text);
+export const isFieldType = (x: string): x is Field['type'] => types.some((type) => type === x);
+
+function field(x: unknown): x is Field {
+  return record(x) && keys(x, [
+    'ref', 'type', 'autocomplete', 'name', 'id', 'label', 'placeholder', 'maxLength',
+    'inputMode', 'visible', 'editable', 'empty', 'focused',
+  ]) && integer(x.ref) && text(x.type) && isFieldType(x.type)
+    && strings(x.autocomplete, limits.tokens)
+    && text(x.name) && text(x.id) && text(x.label) && text(x.placeholder) && text(x.inputMode)
+    && (x.maxLength === null || x.maxLength === 0 || integer(x.maxLength))
+    && typeof x.visible === 'boolean' && typeof x.editable === 'boolean'
+    && typeof x.empty === 'boolean' && typeof x.focused === 'boolean';
+}
+
+function validInput(x: unknown): x is HeuristicsInput {
+  if (!record(x) || !keys(x, ['groups', 'incomplete']) || typeof x.incomplete !== 'boolean'
+    || !Array.isArray(x.groups) || x.groups.length > limits.groups) return false;
+  const ids = new Set<number>();
+  const refs = new Set<number>();
+  let focused = false;
+  for (const group of x.groups) {
+    if (!record(group) || !keys(group, ['id', 'source', 'heading', 'actions', 'fields', 'truncated'])
+      || !integer(group.id) || ids.has(group.id) || !sources.some((s) => s === group.source)
+      || !text(group.heading) || !strings(group.actions, limits.actions)
+      || typeof group.truncated !== 'boolean' || !Array.isArray(group.fields)
+      || !group.fields.length || group.fields.length + refs.size > limits.fields
+      || (group.source === 'single' && group.fields.length !== 1)) return false;
+    ids.add(group.id);
+    for (const item of group.fields) {
+      if (!field(item) || refs.has(item.ref) || (focused && item.focused)) return false;
+      refs.add(item.ref);
+      focused ||= item.focused;
+    }
+  }
+  return true;
+}
+
+export function readPageMessage(x: unknown, size: Size): Result<PageMessage> {
+  if (!record(x) || x.v !== 1 || !integer(x.step)) return invalid;
+  if (x.type === 'changed' && keys(x, ['v', 'type', 'step'])) {
+    return { ok: true, message: { v: 1, type: 'changed', step: x.step } };
+  }
+  if (x.type !== 'snapshot' || !keys(x, ['v', 'type', 'step', 'capture', 'input'])
+    || !integer(x.capture) || !validInput(x.input)) return invalid;
+  return sized({ v: 1, type: 'snapshot', capture: x.capture, step: x.step, input: x.input }, size);
+}
+
+function validRefs(x: unknown): x is number[] {
+  return Array.isArray(x) && x.length > 0 && x.length <= 3
+    && x.every(integer) && new Set(x).size === x.length;
+}
+
+function validWrites(x: unknown): x is Write[] {
+  return Array.isArray(x) && x.length > 0 && x.length <= 3
+    && x.every((w) => record(w) && keys(w, ['ref', 'value']) && integer(w.ref)
+      && typeof w.value === 'string' && w.value.length > 0 && w.value.length <= limits.bytes)
+    && validRefs(x.map((w) => w.ref));
+}
+
+export function readCommand(x: unknown, size: Size): Result<Command> {
+  if (!record(x) || x.v !== 1) return invalid;
+  switch (x.type) {
+    case 'scan':
+      if (keys(x, ['v', 'type'])) return { ok: true, message: { v: 1, type: 'scan' } };
+      break;
+    case 'watch':
+      if (keys(x, ['v', 'type', 'until']) && integer(x.until)) {
+        return { ok: true, message: { v: 1, type: 'watch', until: x.until } };
+      }
+      break;
+    case 'prepare':
+      if (keys(x, ['v', 'type', 'capture', 'refs']) && integer(x.capture) && validRefs(x.refs)) {
+        return { ok: true, message: { v: 1, type: 'prepare', capture: x.capture, refs: x.refs } };
+      }
+      break;
+    case 'fill':
+      if (keys(x, ['v', 'type', 'capture', 'until', 'writes']) && integer(x.capture)
+        && integer(x.until) && validWrites(x.writes)) {
+        return sized({ v: 1, type: 'fill', capture: x.capture, until: x.until, writes: x.writes }, size);
+      }
+  }
+  return invalid;
+}

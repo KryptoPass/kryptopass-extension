@@ -7,7 +7,10 @@
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
-    "check": "wxt prepare && tsc --noEmit"
+    "check": "pnpm -r run typecheck && wxt prepare && tsc --noEmit"
+  },
+  "dependencies": {
+    "@kryptopass/page-messages": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

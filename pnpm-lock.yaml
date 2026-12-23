@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      '@kryptopass/page-messages':
+        specifier: workspace:*
+        version: link:packages/page-messages
     devDependencies:
       typescript:
         specifier: ^5.9.3
@@ -17,6 +21,8 @@ importers:
       wxt:
         specifier: ^0.21.5
         version: 0.21.5(rolldown@1.5.1)(typescript@5.9.3)(vite@8.4.5(jiti@2.7.0))
+
+  packages/page-messages: {}
 
 packages:
 
