@@ -41,9 +41,9 @@ impl Vault {
         &self,
         origin: &str,
         fields: &[String],
-        always_ask: bool,
+        gesture: &str,
     ) -> Result<(String, Values), Failure> {
-        let reply = self.call("Start", &(origin, fields, always_ask))?;
+        let reply = self.call("Start", &(origin, fields, gesture))?;
         let (ticket, values): (String, BusFd) = reply
             .body()
             .deserialize()
@@ -62,6 +62,10 @@ impl Vault {
 
     pub fn notice(&self, reason: &str) -> Result<(), Failure> {
         self.call("Notice", &(reason,)).map(|_| ())
+    }
+
+    pub fn cancel(&self) -> Result<(), Failure> {
+        self.call("Cancel", &()).map(|_| ())
     }
 
     fn call<B>(&self, method: &str, body: &B) -> Result<zbus::Message, Failure>

@@ -28,7 +28,7 @@ pub enum Ask {
     Start {
         origin: String,
         fields: Vec<String>,
-        always_ask: bool,
+        gesture: String,
     },
     Continue {
         ticket: String,
@@ -38,6 +38,7 @@ pub enum Ask {
     Notice {
         reason: String,
     },
+    Cancel,
 }
 
 impl Request {
@@ -46,13 +47,16 @@ impl Request {
             return false;
         }
         let (origin, fields) = match &self.ask {
+            Ask::Cancel => return true,
             Ask::Notice { reason } => return matches!(reason.as_str(), "noFields" | "blockedPage"),
             Ask::Start {
                 origin,
                 fields,
-                always_ask,
+                gesture,
             } => {
-                if *always_ask && fields != &["username"] {
+                if !matches!(gesture.as_str(), "login" | "change" | "guess")
+                    || (gesture == "guess" && fields != &["username"])
+                {
                     return false;
                 }
                 (origin, fields)

@@ -1,7 +1,8 @@
 export type Field = 'username' | 'password' | 'oneTimeCode';
 export type Values = Partial<Record<Field, string>>;
 export type Request =
-  | { type: 'start'; origin: string; fields: readonly Field[]; alwaysAsk: boolean }
+  | { type: 'start'; origin: string; fields: readonly Field[]; gesture: 'login' | 'change' | 'guess' }
+  | { type: 'cancel' }
   | { type: 'continue'; origin: string; fields: readonly Field[]; ticket: string }
   | { type: 'notice'; reason: 'noFields' | 'blockedPage' };
 
@@ -28,7 +29,7 @@ export function decode(request: Request, raw: unknown): Reply | undefined {
     const error = failures.find((code) => code === raw.error);
     return error && { type: 'error', error };
   }
-  if (request.type === 'notice') {
+  if (request.type === 'notice' || request.type === 'cancel') {
     if (raw.type === 'done' && count === 2) return { type: 'done' };
     return;
   }

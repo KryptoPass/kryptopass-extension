@@ -52,8 +52,8 @@ fn answer(vault: &Vault, Request { id, ask }: Request) {
         Ask::Start {
             origin,
             fields,
-            always_ask,
-        } => vault.start(&origin, &fields, always_ask).map(Some),
+            gesture,
+        } => vault.start(&origin, &fields, &gesture).map(Some),
         Ask::Continue {
             ticket,
             origin,
@@ -62,6 +62,7 @@ fn answer(vault: &Vault, Request { id, ask }: Request) {
             .resume(&ticket, &origin, &fields)
             .map(|values| Some((ticket, values))),
         Ask::Notice { reason } => vault.notice(&reason).map(|()| None),
+        Ask::Cancel => vault.cancel().map(|()| None),
     };
     match &result {
         Ok(None) => send(id, Answer::Done),
