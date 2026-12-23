@@ -1,0 +1,113 @@
+import { isFieldType, limits, type Field, type Group } from '@kryptopass/page-messages';
+
+const boundary = 'form, [role="form"], dialog, [role="dialog"]';
+const button = 'button, [role="button"], input[type="submit"], input[type="button"]';
+const heading = 'h1,h2,h3,h4,h5,h6,[role="heading"]';
+type Input = { node: HTMLInputElement; type: Field['type'] };
+export type Block = {
+  root: Element;
+  source: Group['source'];
+  inputs: Input[];
+  heading?: Element;
+  actions: Element[];
+};
+
+export function visible(node: Element): boolean {
+  const box = node.getBoundingClientRect();
+  return node.isConnected && box.width > 1 && box.height > 1
+    && node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+}
+
+function owner(node: Element): Element | null {
+  if (node instanceof HTMLInputElement || node instanceof HTMLButtonElement) {
+    if (node.form) return node.form;
+    return node.closest('[role="form"], dialog, [role="dialog"]');
+  }
+  return node.closest(boundary);
+}
+
+function source(root: Element): Group['source'] {
+  if (root instanceof HTMLFormElement) return 'form';
+  if (root.matches('[role="form"]')) return 'role-form';
+  if (root.matches('dialog,[role="dialog"]')) return 'dialog';
+  return root instanceof HTMLInputElement ? 'single' : 'container';
+}
+
+/** Only unowned fields can form an implicit group. Never span an existing group. */
+function containers(free: Input[], buttons: Element[]): Map<Element, Element> | null {
+  const candidates = new Map<Element, Input[]>();
+  let visited = 0;
+  for (const input of free) {
+    let root = input.node.parentElement;
+    while (root && !root.matches('body,html')) {
+      if (++visited > 12000) return null;
+      const members = candidates.get(root) ?? [];
+      members.push(input);
+      candidates.set(root, members);
+      root = root.parentElement;
+    }
+  }
+  const assigned = new Map<Element, Element>();
+  const unowned = buttons.filter((node) => !owner(node) && visible(node));
+  // A parent may have been seen first via a field in another branch.
+  const ordered = [...candidates].filter(([, members]) => members.length >= 2);
+  ordered.sort(([a], [b]) => {
+    if (a.contains(b)) return 1;
+    if (b.contains(a)) return -1;
+    return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+  });
+  for (const [root, members] of ordered) {
+    if (members.some(({ node }) => assigned.has(node)) || root.querySelector(boundary)
+      || root.querySelector('input[form]') || !unowned.some((b) => root.contains(b))) continue;
+    for (const { node } of members) assigned.set(node, root);
+  }
+  return assigned;
+}
+
+export function blocks(doc: Document): Block[] | null {
+  const inputs: Input[] = [];
+  const buttons: Element[] = [];
+  const headings: Element[] = [];
+  const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_ELEMENT);
+  let count = 0;
+  for (let curr = walker.nextNode(); curr; curr = walker.nextNode()) {
+    if (++count > 12000) return null;
+    const node = curr as Element;
+    if (node instanceof HTMLInputElement && isFieldType(node.type)) {
+      inputs.push({ node, type: node.type });
+    } else if (node.matches(button)) buttons.push(node);
+    else if (node.matches(heading)) headings.push(node);
+    if (inputs.length > 512 || buttons.length + headings.length > 512) return null;
+  }
+  const free = inputs.filter(({ node }) => !owner(node));
+  const implicit = containers(free, buttons);
+  if (!implicit) return null;
+  const byRoot = new Map<Element, Block>();
+  for (const input of inputs) {
+    const root = owner(input.node) ?? implicit.get(input.node) ?? input.node;
+    let block = byRoot.get(root);
+    if (!block) {
+      block = { root, source: source(root), inputs: [], actions: [] };
+      byRoot.set(root, block);
+      if (byRoot.size > limits.groups) return null;
+    }
+    block.inputs.push(input);
+  }
+  function find(node: Element): Block | undefined {
+    const root = owner(node);
+    if (root) return byRoot.get(root);
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      if (byRoot.has(parent)) return byRoot.get(parent);
+    }
+    return undefined;
+  }
+  for (const node of headings) {
+    const block = find(node);
+    if (block && !block.heading && visible(node)) block.heading = node;
+  }
+  for (const node of buttons) {
+    const block = find(node);
+    if (block && visible(node)) block.actions.push(node);
+  }
+  return [...byRoot.values()];
+}

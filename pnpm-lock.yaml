@@ -24,6 +24,12 @@ importers:
 
   packages/page-messages: {}
 
+  packages/page-parser:
+    dependencies:
+      '@kryptopass/page-messages':
+        specifier: workspace:*
+        version: link:../page-messages
+
 packages:
 
   '@1natsu/wait-element@5.0.0':
