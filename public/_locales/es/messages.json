@@ -22,36 +22,7 @@
   "hostMissing": {
     "message": "No se pudo conectar con KryptoPass"
   },
-  "fillIn": {
-    "message": "Rellenar en $VALUE$",
-    "placeholders": {
-      "value": {
-        "content": "$1"
-      }
-    }
-  },
-  "offerUsername": {
-    "message": "Rellenar usuario en $VALUE$ y continuar el acceso",
-    "placeholders": { "value": { "content": "$1" } }
-  },
-  "more": {
-    "message": "Más…"
-  },
-  "noAccounts": {
-    "message": "Sin cuentas para $VALUE$",
-    "placeholders": {
-      "value": {
-        "content": "$1"
-      }
-    }
-  },
-  "noFields": {
-    "message": "No hay campos de acceso en esta página"
-  },
   "pageChanged": {
     "message": "No se pudo rellenar esta página. Vuelve a intentarlo."
-  },
-  "blockedPage": {
-    "message": "El navegador no permite rellenar en esta página"
   }
 }

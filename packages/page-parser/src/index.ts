@@ -4,7 +4,7 @@ import { blocks, visible, type Block } from './groups';
 type Binding = { node: HTMLInputElement; root: Element; field: Field; group: Group };
 type Reading = { input: Snapshot['input']; bindings: Map<number, Binding> };
 
-function describe(block: Block, count: number, first: number): Group {
+function describe(block: Block, id: number, count: number, first: number): Group {
   let truncated = count < block.inputs.length || block.actions.length > limits.actions;
   function text(raw: string, critical = true): string {
     const clean = raw.replace(/\s+/g, ' ').trim();
@@ -51,19 +51,21 @@ function describe(block: Block, count: number, first: number): Group {
       maxLength: node.maxLength < 0 ? null : node.maxLength, inputMode: text(node.inputMode),
       visible: visible(node), editable: !node.matches(':disabled') && !node.readOnly && !node.closest('[inert]'),
       empty: node.value === '', focused: node === node.ownerDocument.activeElement,
+      written: false,
     };
   });
   const submit = block.actions.find((el) =>
     (el instanceof HTMLButtonElement || el instanceof HTMLInputElement)
     && el.type === 'submit');
   return {
-    id: first, source: block.source, heading: block.heading ? caption(block.heading) : '',
+    id, source: block.source, heading: block.heading ? caption(block.heading) : '',
     submit: submit ? caption(submit) : '',
     actions: block.actions.slice(0, limits.actions).map(caption), fields, truncated,
   };
 }
 
-function read(doc: Document): Reading {
+function read(doc: Document, groupId: (node: Element) => number,
+  written: (node: HTMLInputElement, group: number) => boolean): Reading {
   const list = blocks(doc);
   const bindings = new Map<number, Binding>();
   const groups: Group[] = [];
@@ -71,7 +73,11 @@ function read(doc: Document): Reading {
   for (const [i, block] of list.entries()) {
     // Keep at least one field per remaining group, even on a very large form.
     const budget = limits.fields - bindings.size - (list.length - i - 1);
-    const group = describe(block, Math.min(block.inputs.length, budget), bindings.size + 1);
+    const id = groupId(block.root);
+    const description = describe(block, id, Math.min(block.inputs.length, budget), bindings.size + 1);
+    const fields = description.fields.map((field, i) =>
+      !field.empty && written(block.inputs[i]!.node, id) ? { ...field, written: true } : field);
+    const group = { ...description, fields };
     groups.push(group);
     group.fields.forEach((field, index) => {
       bindings.set(field.ref, { node: block.inputs[index]!.node, root: block.root, group, field });
@@ -81,7 +87,7 @@ function read(doc: Document): Reading {
 }
 
 function available({ field, group }: Binding): boolean {
-  return !group.truncated && field.visible && field.editable && field.empty;
+  return !group.truncated && field.visible && field.editable && (field.empty || field.written);
 }
 
 /** Ignore numbering and focus changes while a notification is open. */
@@ -94,13 +100,27 @@ export class PageParser {
   private capture = 0;
   private step = 1;
   private bindings = new Map<number, Binding>();
+  private readonly roots = new WeakMap<Element, number>();
+  private lastRoot = 0;
+  private manual = false;
 
-  constructor(private readonly doc: Document) {}
+  constructor(private readonly doc: Document,
+    private readonly isWritten: (node: HTMLInputElement, group: number) => boolean) {}
+
+  // Re-rendered fields can be rebound within the same form after a long wait.
+  // An identically shaped replacement form still gets a different id.
+  private read(): Reading {
+    return read(this.doc, (node) => {
+      const id = this.roots.get(node) ?? ++this.lastRoot;
+      this.roots.set(node, id);
+      return id;
+    }, (node, group) => this.manual && this.isWritten(node, group));
+  }
 
   private hasNewFields(next: Reading): boolean {
     const old = new Map([...this.bindings.values()].map((b) => [b.node, b]));
     for (const binding of next.bindings.values()) {
-      if (!available(binding)) continue;
+      if (!available(binding) || !binding.field.empty) continue;
       const prev = old.get(binding.node);
       if (!prev || !available(prev) || binding.root !== prev.root
         || binding.field.type !== prev.field.type
@@ -110,11 +130,12 @@ export class PageParser {
   }
 
   changed(): number | null {
-    return this.hasNewFields(read(this.doc)) ? this.step + 1 : null;
+    return this.hasNewFields(this.read()) ? this.step + 1 : null;
   }
 
-  scan(): Snapshot {
-    const next = read(this.doc);
+  scan(manual: boolean): Snapshot {
+    this.manual = manual;
+    const next = this.read();
     if (this.hasNewFields(next)) this.step++;
     this.bindings = next.bindings;
     const snapshot: Snapshot = {
@@ -128,9 +149,9 @@ export class PageParser {
   resolve(capture: number, ref: number, afterWrite = false): HTMLInputElement | null {
     const before = this.bindings.get(ref);
     if (this.capture !== capture || !before || !available(before)) return null;
-    const { bindings } = read(this.doc);
+    const { bindings } = this.read();
     const now = [...bindings.values()].find((b) => b.node === before.node);
-    if (!now || !available(now) || now.root !== before.root
+    if (!now || !available(now) || now.root !== before.root || now.field.written !== before.field.written
       || now.group.fields.length !== before.group.fields.length) return null;
     for (const [i, field] of now.group.fields.entries()) {
       const prev = before.group.fields[i]!;
@@ -141,7 +162,12 @@ export class PageParser {
     return now.node;
   }
 
+  groupOf(ref: number): number {
+    return this.bindings.get(ref)!.group.id;
+  }
+
   release(): void {
+    this.manual = false;
     this.bindings.clear();
   }
 }

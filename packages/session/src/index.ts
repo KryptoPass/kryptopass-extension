@@ -13,7 +13,7 @@ export type Session = Location & Readonly<{
 type Decision =
   | { type: 'stop' | 'noFields' }
   | { type: 'wait'; session: Session }
-  | { type: 'request'; targets: readonly Target[]; alwaysAsk: boolean };
+  | { type: 'request'; targets: readonly Target[]; gesture: 'login' | 'change' | 'guess' };
 
 export function restore(raw: unknown, now: number): Session | undefined {
   if (!raw || typeof raw !== 'object') return;
@@ -32,16 +32,20 @@ export function restore(raw: unknown, now: number): Session | undefined {
   };
 }
 
-export function decide(previous: Session | undefined, at: Location, verdict: Verdict, now: number): Decision {
+export function decide(previous: Session | undefined, at: Location, verdict: Verdict, now: number,
+  written: readonly number[]): Decision {
   if (previous && (at.origin !== previous.origin || now >= previous.until)) return { type: 'stop' };
   if (verdict.kind === 'offerUsername') {
     return previous ? { type: 'stop' }
-      : { type: 'request', alwaysAsk: true, targets: [verdict.candidate] };
+      : { type: 'request', gesture: written.includes(verdict.candidate.ref) ? 'change' : 'guess',
+          targets: [verdict.candidate] };
   }
   if (verdict.kind === 'match') {
     const targets = verdict.targets.filter(({ role }) =>
       !previous?.given.includes(role) && !previous?.missing.includes(role));
-    if (targets.length) return { type: 'request', alwaysAsk: false, targets };
+    const change = targets.some(({ ref }) => written.includes(ref));
+    if (change && previous) return { type: 'stop' };
+    if (targets.length) return { type: 'request', gesture: change ? 'change' : 'login', targets };
   }
   return previous ? { type: 'wait', session: { ...previous, ...at } } : { type: 'noFields' };
 }

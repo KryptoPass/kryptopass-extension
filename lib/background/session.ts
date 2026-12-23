@@ -1,41 +1,21 @@
 import { browser } from 'wxt/browser';
-import type { Role } from '@kryptopass/heuristics';
+import { restore, type Session } from '@kryptopass/session';
 
-export const LIFETIME_MS = 2 * 60 * 1000;
-
-/** One login in progress: a tab, an origin and an account, for two minutes. */
-export interface Session {
-  origin: string;
-  documentId: string;
-  step: number;
-  accountId: string;
-  until: number;
-  /** Each kind of value is handed out once per gesture. */
-  given: Role[];
-}
-
-// `storage.session` stays in memory and outlives the service worker.
+// storage.session is restricted to trusted extension contexts by default.
 const key = (tabId: number) => `login:${tabId}`;
+export const close = (tabId: number) => browser.storage.session.remove(key(tabId));
 
-export async function find(tabId: number): Promise<Session | undefined> {
-  const session = (await browser.storage.session.get(key(tabId)))[key(tabId)] as
-    | Session
-    | undefined;
-  if (!session || Date.now() < session.until) return session;
-  await close(tabId);
-  return undefined;
+export async function find(tabId: number) {
+  const raw: unknown = (await browser.storage.session.get(key(tabId)))[key(tabId)];
+  const session = restore(raw, Date.now());
+  if (raw !== undefined && !session) await close(tabId);
+  return session;
 }
 
-export const save = (tabId: number, session: Session): Promise<void> =>
-  browser.storage.session.set({ [key(tabId)]: session });
-
-export const close = (tabId: number): Promise<void> => browser.storage.session.remove(key(tabId));
-
-const lastKey = (origin: string) => `last:${origin}`;
-
-/** The account last used in an origin since the browser started. */
-export const lastUsed = async (origin: string): Promise<string | undefined> =>
-  (await browser.storage.session.get(lastKey(origin)))[lastKey(origin)] as string | undefined;
-
-export const remember = (origin: string, accountId: string): Promise<void> =>
-  browser.storage.session.set({ [lastKey(origin)]: accountId });
+// Explicit projection: no values, snapshots or host messages in storage.
+export async function save(tabId: number, session: Session): Promise<void> {
+  const { origin, documentId, step, ticket, until, given, missing } = session;
+  await browser.storage.session.set({ [key(tabId)]: {
+    origin, documentId, step, ticket, until, given, missing,
+  } });
+}

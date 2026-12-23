@@ -1,49 +1,34 @@
-import { browser } from 'wxt/browser';
-import { classify, type Target } from '@kryptopass/heuristics';
-import { type Account, accountsFor } from './accounts';
-import { notify as sendNotification } from './host';
-import * as sessions from './session';
+import { classify, type Target, type Verdict } from '@kryptopass/heuristics';
+import { complete, decide, record, type Location, type Session } from '@kryptopass/session';
+import { ask } from './host';
 import * as pages from './page';
+import * as storage from './session';
 
-const SHOWN = 2;
-const MORE = 'more';
-const asking = new Set<number>();
-const text = browser.i18n.getMessage;
-
-export class NotificationError extends Error {}
-
-async function notify(...args: Parameters<typeof sendNotification>) {
-  try {
-    return await sendNotification(...args);
-  } catch {
-    throw new NotificationError();
-  }
-}
-
-async function choose(origin: string, accounts: Account[], offer: boolean): Promise<Account | undefined> {
-  const last = await sessions.lastUsed(origin);
-  if (!offer && accounts.length === 1 && accounts[0]?.id === last) return accounts[0];
-
-  const sorted = accounts.toSorted((a, b) => Number(b.id === last) - Number(a.id === last));
-  const title = text(offer ? 'offerUsername' : 'fillIn', new URL(origin).hostname);
-  const buttons = (list: Account[]) => list.map(({ id, label }) => ({ key: id, label }));
-  // A lone leftover goes straight in: "More…" would take the same room.
-  const shown = sorted.length > SHOWN + 1 ? SHOWN : sorted.length;
-  const rest = sorted.slice(shown);
-
-  let key = await notify(title, '', [
-    ...buttons(sorted.slice(0, shown)),
-    ...(rest.length ? [{ key: MORE, label: text('more') }] : []),
-  ]);
-  if (key === MORE) key = await notify(title, '', buttons(rest));
-  return accounts.find(({ id }) => id === key);
-}
-
-// A gesture, navigation and mutation can race across storage.session awaits.
 const queues = new Map<number, Promise<void>>();
-function serial(tabId: number, work: () => Promise<void>): Promise<void> {
+const active = new Map<number, AbortController>();
+let choosing: AbortController | undefined;
+let pendingChoice: { page: pages.Address; signal: AbortSignal } | undefined;
+let cancelling: Promise<void> = Promise.resolve();
+
+// Serialize storage changes per tab, but allow a gesture or navigation to
+// interrupt an outstanding native request before its reply reaches the page.
+function serial(tabId: number, fn: (signal: AbortSignal) => Promise<void>, gesture = false) {
+  const controller = new AbortController();
+  if (gesture) {
+    choosing?.abort();
+    choosing = controller;
+  }
   const previous = queues.get(tabId) ?? Promise.resolve();
-  const next = previous.catch(() => {}).then(work).finally(() => {
+  const next = previous.catch(() => {}).then(async () => {
+    if (controller.signal.aborted) return;
+    active.set(tabId, controller);
+    try {
+      await fn(controller.signal);
+    } finally {
+      active.delete(tabId);
+    }
+  }).finally(() => {
+    if (choosing === controller) choosing = undefined;
     if (queues.get(tabId) === next) queues.delete(tabId);
   });
   queues.set(tabId, next);
@@ -51,125 +36,174 @@ function serial(tabId: number, work: () => Promise<void>): Promise<void> {
 }
 
 async function stop(address: pages.Address): Promise<void> {
-  await sessions.close(address.tabId);
-  await pages.watch(address, 1).catch(() => {}); // The document may already be gone.
+  await storage.close(address.tabId);
+  // A previous document may be suspended in the back/forward cache.
+  void pages.watch(address, 1).catch(() => {});
 }
 
-async function deliver(page: pages.Page, account: Account, session: sessions.Session, targets: readonly Target[]) {
-  const pending = targets.filter(({ role }) => !session.given.includes(role) && account.values[role]);
-  if (!pending.length || Date.now() >= session.until) return 'stop';
-  if (!await pages.prepare(page, pending.map(({ ref }) => ref))) return 'retry';
-  // Persist the reservation before crossing the boundary. Even a missing reply
-  // cannot authorize another copy of these values.
-  session.given.push(...pending.map(({ role }) => role));
-  await sessions.save(page.tabId, session);
-  if (Date.now() >= session.until) return 'stop';
-  const writes = pending.map(({ ref, role }) => ({ ref, value: account.values[role]! }));
-  if (!await pages.write(page, writes, session.until)) return 'stop';
-  await sessions.remember(session.origin, account.id);
-  return session.given.length === 3 ? 'stop' : 'watch';
+function location(page: pages.Page): Location {
+  return { origin: page.origin, documentId: page.documentId, step: page.snapshot.step };
 }
 
-async function handle(page: pages.Page, until: number, previous?: sessions.Session, retry = true): Promise<void> {
-  const { tabId, documentId, origin, snapshot } = page;
-  if (Date.now() >= until || (previous && previous.origin !== origin)) return stop(page);
-  const input = snapshot.input;
-  const verdict = classify(input);
-  if (import.meta.env.DEV) {
-    console.debug('KryptoPass', previous ? 'resume' : 'gesture', verdict.kind, verdict.intent, verdict.reasons);
+function groupDescription(page: pages.Page, verdict: Verdict) {
+  const group = page.snapshot.input.groups.find((item) => item.id === verdict.group);
+  return JSON.stringify(group?.fields.map(({ type, name, autocomplete, written, empty }) =>
+    [type, name, autocomplete, written, empty]));
+}
+
+function decision(page: pages.Page, verdict: Verdict, previous?: Session) {
+  const written = page.snapshot.input.groups.flatMap((g) =>
+    g.fields.filter((field) => field.written).map((field) => field.ref));
+  return decide(previous, location(page), verdict, Date.now(), written);
+}
+
+/** One fresh scan after the wait. Never transfer the answer to a different
+ * group or reinterpret an offer as permission to send additional fields. */
+async function recheck(page: pages.Page, verdict: Verdict, targets: readonly Target[],
+  previous: Session | undefined, signal: AbortSignal) {
+  const fresh = await pages.scan(page, !previous);
+  if (signal.aborted || fresh.origin !== page.origin || fresh.documentId !== page.documentId) return;
+  const current = classify(fresh.snapshot.input);
+  if (current.kind !== verdict.kind || current.intent !== verdict.intent || current.group !== verdict.group
+    || groupDescription(page, verdict) !== groupDescription(fresh, current)) return;
+  const plan = decision(fresh, current, previous);
+  if (plan.type !== 'request' || plan.targets.length !== targets.length
+    || !targets.every(({ role }, i) => role === plan.targets[i]?.role)) return;
+  return { page: fresh, targets: plan.targets };
+}
+
+async function handle(page: pages.Page, signal: AbortSignal, previous?: Session): Promise<void> {
+  const { tabId, origin } = page;
+  if (signal.aborted) return;
+  const verdict = classify(page.snapshot.input);
+  const plan = decision(page, verdict, previous);
+  if (import.meta.env.DEV) console.debug('KryptoPass', plan.type, verdict.intent, verdict.reasons);
+  if (plan.type === 'wait') {
+    await storage.save(tabId, plan.session);
+    return pages.watch(page, plan.session.until);
   }
-  // A loading screen can retain a search bar or the previous, already filled
-  // fields. Only a new step can end the session through an abstention.
-  if (previous && verdict.kind === 'abstain' && !input.incomplete
-    && verdict.intent === 'uncertain' && !input.groups.some((group) => group.truncated ||
-      group.fields.some((f) => f.visible && f.editable && f.empty && f.type !== 'search'))) {
-    await sessions.save(tabId, { ...previous, documentId, step: snapshot.step });
-    return pages.watch(page, until);
-  }
-  if (verdict.kind === 'abstain' || (previous && verdict.kind === 'offerUsername')) {
+  if (plan.type !== 'request') {
     await stop(page);
-    if (!previous) await notify(text('noFields'));
+    if (plan.type === 'noFields') {
+      await cancelling;
+      await ask({ type: 'notice', reason: 'noFields' }, signal);
+    }
     return;
   }
-  const accounts = accountsFor(origin);
-  if (!accounts.length) {
-    await stop(page);
-    if (!previous) await notify(text('noAccounts', new URL(origin).hostname));
-    return;
+
+  const fields = plan.targets.map(({ role }) => role);
+  if (!await pages.prepare(page, plan.targets.map(({ ref }) => ref))) throw new Error('page changed');
+  if (signal.aborted) return stop(page);
+  // Remove the prior state while Continue is outstanding. If the worker dies
+  // mid-request, it cannot retry fields whose delivery is unknown.
+  if (previous) {
+    await storage.close(tabId);
+    if (Date.now() >= previous.until) return stop(page);
+  } else {
+    await cancelling;
+    if (signal.aborted) return stop(page);
+    pendingChoice = { page, signal };
   }
-  const account = previous ? accounts.find((item) => item.id === previous.accountId)
-    : await choose(origin, accounts, verdict.kind === 'offerUsername');
-  if (!account) return stop(page);
-  const session: sessions.Session = {
-    origin, documentId, step: snapshot.step, accountId: account.id, until, given: previous?.given ?? [],
-  };
-  const targets = verdict.kind === 'match' ? verdict.targets : [verdict.candidate];
-  const result = await deliver(page, account, session, targets);
-  if (result === 'retry' && retry && Date.now() < until) {
-    const fresh = await pages.scan(page);
-    if (fresh.origin === origin) return handle(fresh, until, previous, false);
+  const reply = await ask(previous
+    ? { type: 'continue', origin, ticket: previous.ticket, fields }
+    : { type: 'start', origin, fields, gesture: plan.gesture }, signal).finally(() => {
+    if (pendingChoice?.signal === signal) pendingChoice = undefined;
+  });
+  const receivedAt = Date.now();
+  if (signal.aborted || reply?.type !== 'values' || (plan.gesture === 'guess' && !reply.values.username)) {
+    return stop(page);
   }
-  if (result === 'watch') return pages.watch(page, until);
-  return stop(page);
+  const checked = await recheck(page, verdict, plan.targets, previous, signal);
+  if (!checked) throw new Error('page changed');
+  const received = fields.filter((field) => Object.hasOwn(reply.values, field));
+  if (plan.gesture === 'change' && received.length !== fields.length) {
+    throw new Error('incomplete replacement');
+  }
+  const session = record(previous, location(checked.page), reply.ticket, fields, received, receivedAt);
+  const writes = checked.targets.flatMap(({ role, ref }) => {
+    const value = reply.values[role];
+    return value === undefined ? [] : [{ ref, value }];
+  });
+  if (writes.length && !await pages.prepare(checked.page, writes.map(({ ref }) => ref))) {
+    throw new Error('page changed');
+  }
+  if (signal.aborted || Date.now() >= session.until) return stop(page);
+  if (!complete(session)) await storage.save(tabId, session);
+  if (signal.aborted || Date.now() >= session.until) return stop(page);
+  if (writes.length && !await pages.write(checked.page, writes, session.until)) throw new Error('write failed');
+  if (complete(session)) return stop(page);
+  if (!signal.aborted) await pages.watch(page, session.until);
 }
 
-export async function begin(tabId: number): Promise<void> {
-  if (asking.has(tabId)) return;
-  asking.add(tabId);
-  const until = Date.now() + sessions.LIFETIME_MS;
-  try {
-    await serial(tabId, async () => {
-      const old = await sessions.find(tabId);
-      if (old) await stop({ tabId, documentId: old.documentId });
-      const page = await pages.inject(tabId).then(pages.scan).catch(() => undefined);
-      if (!page) return void (await notify(text('blockedPage')));
-      try {
-        await handle(page, until);
-      } catch (error) {
-        await stop(page);
-        throw error;
-      }
-    });
-  } finally {
-    asking.delete(tabId);
+function interrupt(tabId: number): void {
+  if (pendingChoice?.page.tabId === tabId && !pendingChoice.signal.aborted) {
+    pendingChoice = undefined;
+    cancelling = ask({ type: 'cancel' }, new AbortController().signal).then(() => {}, () => {});
   }
+  active.get(tabId)?.abort();
+}
+
+export async function navigating(tabId: number): Promise<void> {
+  const operation = active.get(tabId);
+  if (!operation || pendingChoice?.page.tabId !== tabId) return;
+  const { documentId } = pendingChoice.page;
+  const current = await pages.currentDocument(tabId).catch(() => undefined);
+  if (active.get(tabId) === operation && current !== documentId) interrupt(tabId);
+}
+
+export function begin(tabId: number): Promise<void> {
+  // The next gesture may end in a notice instead of a Start. In that case
+  // there is no new native chooser to dismiss the outstanding question.
+  if (pendingChoice) interrupt(pendingChoice.page.tabId);
+  active.get(tabId)?.abort();
+  return serial(tabId, async (signal) => {
+    const old = await storage.find(tabId);
+    if (old) await stop({ tabId, documentId: old.documentId });
+    if (signal.aborted) return;
+    const page = await pages.inject(tabId).then((address) => pages.scan(address, true)).catch(() => undefined);
+    if (!page) {
+      await cancelling;
+      await ask({ type: 'notice', reason: 'blockedPage' }, signal);
+      return;
+    }
+    try {
+      await handle(page, signal);
+    } catch (error) {
+      await stop(page);
+      if (!signal.aborted) throw error;
+    }
+  }, true);
 }
 
 type Change = pages.Address & { origin: string; step: number };
 
 export function resume(tabId: number, change?: Change): Promise<void> {
-  return serial(tabId, async () => {
-    const session = await sessions.find(tabId);
-    if (!session) return;
+  return serial(tabId, async (signal) => {
+    const session = await storage.find(tabId);
+    if (!session || signal.aborted) return;
     let address: pages.Address = { tabId, documentId: session.documentId };
     try {
       if (change) {
         if (change.documentId !== session.documentId || change.origin !== session.origin
           || change.step <= session.step) return;
       } else {
-        address = await pages.inject(tabId);
+        const next = await pages.inject(tabId).catch(() => undefined);
+        // Navigation can withdraw activeTab. End that login quietly.
+        if (!next) return stop(address);
+        address = next;
         if (address.documentId === session.documentId) return;
       }
       const page = await pages.scan(address);
       if (change && page.snapshot.step <= session.step) return;
-      await handle(page, session.until, session);
-    } catch {
+      await handle(page, signal, session);
+    } catch (error) {
       await stop(address);
+      if (!signal.aborted) throw error;
     }
   });
 }
 
-const scheduled = new Map<number, ReturnType<typeof setTimeout>>();
-export function changed(address: pages.Address, origin: string, step: number): void {
-  const { tabId } = address;
-  if (scheduled.has(tabId)) return;
-  scheduled.set(tabId, setTimeout(() => {
-    void resume(tabId, { ...address, origin, step }).finally(() => scheduled.delete(tabId));
-  }, 100));
-}
-
 export function forget(tabId: number): Promise<void> {
-  clearTimeout(scheduled.get(tabId));
-  scheduled.delete(tabId);
-  return serial(tabId, () => sessions.close(tabId));
+  interrupt(tabId);
+  return serial(tabId, () => storage.close(tabId));
 }

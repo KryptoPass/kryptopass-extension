@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import {
-  readPageMessage, readPageReply, type Command, type Snapshot, type Write,
+  readCommand, readPageMessage, readPageReply, type Command, type Snapshot, type Write,
 } from '@kryptopass/page-messages';
 
 export type Address = { tabId: number; documentId: string };
@@ -14,6 +14,7 @@ export function listen(changed: (address: Address, origin: string, step: number)
     const tabId = sender.tab?.id;
     const { documentId, origin } = sender;
     if (sender.id !== browser.runtime.id || sender.frameId !== 0 || tabId === undefined
+      || (sender.documentLifecycle && sender.documentLifecycle !== 'active')
       || !documentId || !origin || !/^https?:\/\//.test(origin)) return;
     const request = pending.get(tabId);
     const result = readPageMessage(raw, size);
@@ -35,16 +36,35 @@ export async function inject(tabId: number): Promise<Address> {
   return { tabId, documentId: frame.documentId };
 }
 
-function send({ tabId, documentId }: Address, command: Command): Promise<unknown> {
-  return browser.tabs.sendMessage(tabId, command, { documentId });
+export async function currentDocument(tabId: number): Promise<string | undefined> {
+  const [frame] = await browser.scripting.executeScript({
+    target: { tabId }, injectImmediately: true, func: () => {},
+  });
+  return frame?.documentId;
 }
 
-export async function scan(address: Address): Promise<Page> {
+async function send({ tabId, documentId }: Address, command: Command): Promise<unknown> {
+  // A suspended document may never answer. Only the native chooser, never
+  // a page command, should keep the tab queue occupied for minutes.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      browser.tabs.sendMessage(tabId, command, { documentId }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('document unavailable')), 4000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function scan(address: Address, manual = false): Promise<Page> {
   const { tabId, documentId } = address;
   const request: { documentId: string; page?: Page } = { documentId };
   pending.set(tabId, request);
   try {
-    const ack = await send(address, { v: 1, type: 'scan' });
+    const ack = await send(address, { v: 1, type: 'scan', manual });
     if (ack !== true || !request.page) throw new Error('missing snapshot');
     return request.page;
   } finally {
@@ -61,7 +81,9 @@ export async function prepare(page: Page, refs: number[]): Promise<boolean> {
 
 export async function write(page: Page, writes: Write[], until: number): Promise<boolean> {
   const { capture } = page.snapshot;
-  const reply = readPageReply(await send(page, { v: 1, type: 'fill', capture, writes, until }));
+  const command = readCommand({ v: 1, type: 'fill', capture, writes, until }, size);
+  if (!command.ok || Date.now() >= until) return false;
+  const reply = readPageReply(await send(page, command.message));
   return reply.ok && reply.message.type === 'filled' && reply.message.capture === capture
     && reply.message.refs.length === writes.length
     && reply.message.refs.every((ref, index) => ref === writes[index]?.ref);

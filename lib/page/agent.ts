@@ -1,13 +1,13 @@
 import { browser } from 'wxt/browser';
 import { readCommand, type PageMessage, type PageReply } from '@kryptopass/page-messages';
 import { PageParser } from '@kryptopass/page-parser';
-import { fill } from './filler';
+import { fill, written } from './filler';
 
 const size = (text: string) => new TextEncoder().encode(text).length;
 const SETTLE_MS = 150;
 
 export class Agent {
-  private readonly parser = new PageParser(document);
+  private readonly parser = new PageParser(document, written);
   private readonly observer = new MutationObserver(() => this.schedule());
   private timer?: number;
   private expiry?: number;
@@ -24,7 +24,7 @@ export class Agent {
         case 'scan': {
           this.prepared = undefined;
           // Send separately so that the worker sees the browser's MessageSender.
-          browser.runtime.sendMessage(this.parser.scan()).then(
+          browser.runtime.sendMessage(this.parser.scan(command.manual)).then(
             (accepted) => respond(accepted === true), () => respond(false),
           );
           return true;

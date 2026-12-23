@@ -18,6 +18,7 @@ export type Field = Readonly<{
   visible: boolean;
   editable: boolean;
   empty: boolean;
+  written: boolean;
   focused: boolean;
 }>;
 
@@ -45,7 +46,7 @@ export type PageReply =
   | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean }>
   | Readonly<{ v: 1; type: 'filled'; capture: number; refs: readonly number[] }>;
 export type Command =
-  | Readonly<{ v: 1; type: 'scan' }>
+  | Readonly<{ v: 1; type: 'scan'; manual: boolean }>
   | Readonly<{ v: 1; type: 'watch'; until: number }>
   | Readonly<{ v: 1; type: 'prepare'; capture: number; refs: readonly number[] }>
   | Readonly<{ v: 1; type: 'fill'; capture: number; until: number; writes: readonly Write[] }>;
@@ -74,13 +75,14 @@ export const isFieldType = (x: string): x is Field['type'] => types.some((type) 
 function field(x: unknown): x is Field {
   return record(x) && keys(x, [
     'ref', 'type', 'autocomplete', 'name', 'id', 'label', 'placeholder', 'maxLength',
-    'inputMode', 'visible', 'editable', 'empty', 'focused',
+    'inputMode', 'visible', 'editable', 'empty', 'written', 'focused',
   ]) && integer(x.ref) && text(x.type) && isFieldType(x.type)
     && strings(x.autocomplete, limits.tokens)
     && text(x.name) && text(x.id) && text(x.label) && text(x.placeholder) && text(x.inputMode)
     && (x.maxLength === null || x.maxLength === 0 || integer(x.maxLength))
     && typeof x.visible === 'boolean' && typeof x.editable === 'boolean'
-    && typeof x.empty === 'boolean' && typeof x.focused === 'boolean';
+    && typeof x.empty === 'boolean' && typeof x.focused === 'boolean'
+    && typeof x.written === 'boolean' && !(x.empty && x.written);
 }
 
 function validInput(x: unknown): x is HeuristicsInput {
@@ -143,7 +145,9 @@ export function readCommand(x: unknown, size: Size): Result<Command> {
   if (!record(x) || x.v !== 1) return invalid;
   switch (x.type) {
     case 'scan':
-      if (keys(x, ['v', 'type'])) return { ok: true, message: { v: 1, type: 'scan' } };
+      if (keys(x, ['v', 'type', 'manual']) && typeof x.manual === 'boolean') {
+        return { ok: true, message: { v: 1, type: 'scan', manual: x.manual } };
+      }
       break;
     case 'watch':
       if (keys(x, ['v', 'type', 'until']) && integer(x.until)) {

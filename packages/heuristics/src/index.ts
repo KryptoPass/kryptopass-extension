@@ -73,7 +73,13 @@ function interpret(group: Group): Verdict {
     return abstain(id, 'ambiguousField');
   }
   const eligible = visible.filter(({ field, role }) =>
-    role && field.editable && field.empty && field.maxLength !== 0);
+    role && field.editable && (field.empty || field.written) && field.maxLength !== 0);
+  // A change replaces a complete set. Never pair a new password with
+  // a username the user edited or cleared after the previous fill.
+  if (visible.some(({ field }) => field.written)
+    && visible.some(({ field, role }) => role && (!field.written || !field.editable))) {
+    return abstain(id, 'conflictingSignals');
+  }
   if (!eligible.length) return abstain(id, 'ineligibleField');
   const first = eligible[0]!;
   const reason = first.explicit ? 'autocomplete'

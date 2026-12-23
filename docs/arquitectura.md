@@ -1,6 +1,7 @@
 # Arquitectura
 
-El prototipo ya separa `page-messages`, `page-parser` y `heuristics`.
+El prototipo ya separa `page-messages`, `page-parser`, `heuristics`, `session`
+y `connection`.
 El resto de los paquetes describe el objetivo.
 Primero se divide por **confianza** y después por **responsabilidad**.
 
@@ -14,7 +15,7 @@ hostil   →    ojos y manos   →   decide cómo     →    traduce  →   deci
 
 | Zona | Puede | No puede |
 |---|---|---|
-| **Content script** | Leer la página, escribir valores | Decidir, elegir cuenta, hablar con el host, guardar nada |
+| **Content script** | Leer la página, escribir valores, reconocer lo que escribió | Decidir, elegir cuenta, hablar con el host, persistir datos |
 | **Extensión** (service worker) | Interpretar, seguir el login, hablar con el host | Tocar la página, guardar secretos |
 | **Host** | Traducir mensajes a D-Bus | Decidir, guardar estado |
 | **KryptoPass** | Casar sitio y cuenta, preguntar, entregar | Fiarse de las zonas anteriores |
@@ -33,7 +34,7 @@ además hacerse pasar por él.
 | `heuristics` | extensión | Datos → qué es cada campo y si se rellena, con el motivo |
 | `site-support` | extensión | Excepciones por aplicación web |
 | `session` | extensión | Gesto, caducidad y qué se entregó ya |
-| `connection` | extensión | Puerto nativo, reintentos y errores |
+| `connection` | extensión | Puerto nativo, validación de respuestas y errores |
 | `host-contract` | extensión y host | DTO hacia el escritorio; origen en Rust, TypeScript generado |
 
 Los puntos de entrada de WXT solo conectan paquetes.
@@ -80,14 +81,26 @@ declaradas por paquete y tipos distintos por zona (sin DOM en la extensión).
 1. La extensión inyecta el agente en el marco principal y envía `scan` al
    documento devuelto por el navegador. Acepta una sola captura pendiente.
    El origen de `MessageSender` sirve tanto para elegir cuenta como para entregar.
-2. El service worker valida la captura y clasifica los grupos. Una oferta de
-   usuario siempre requiere elegir cuenta; el siguiente paso debe ser un acceso
-   o una verificación. Una pantalla sin campos puede esperar hasta el vencimiento.
-3. `prepare` comprueba el destino. Si los nodos cambiaron, se permite una
-   captura nueva antes de entregar. La extensión serializa las operaciones por
-   pestaña y guarda los roles entregados antes de enviar `fill`.
-4. El agente verifica los nodos antes de escribir y avisa cuando aparecen otros
-   campos. `changed` solo solicita una lectura. La sesión conserva su plazo
-   original de dos minutos.
+2. El service worker clasifica los grupos y comprueba los destinos con `prepare`.
+   `start` lleva el origen, los roles y el gesto: `login`, `guess` (solo usuario,
+   siempre pregunta) o `change` (elegir otra cuenta). Al cerrar o cambiar de
+   documento durante la elección, `cancel` retira la pregunta pendiente.
+3. KryptoPass entrega los valores disponibles y un vale ligado al proceso del
+   navegador, origen y cuenta. La extensión liga la sesión a la pestaña. Solo
+   guarda en `storage.session` el vale, origen, documento, paso, plazo y roles
+   recibidos o ausentes. El vale nunca llega al agente.
+4. Tras esperar se vuelve a examinar el documento. La intención, el grupo y los
+   destinos deben corresponder a la petición. La extensión serializa por pestaña,
+   registra los roles antes de `fill` y no repite una petición si se pierde la
+   respuesta. Cada escritura vuelve a comprobar el nodo.
+5. Para cambiar de cuenta, el agente compara en memoria lo que escribió en
+   cada nodo. La referencia al valor se descarta al editar, al salir del documento
+   o al vencer el plazo. Solo un gesto manual puede sustituir un valor intacto.
+   JavaScript no garantiza el borrado físico de las copias en memoria.
+6. `changed` solo pide otra captura. Durante dos minutos se puede esperar ante
+   una abstención. `continue` requiere un acceso o verificación claros en el
+   mismo origen. Otra oferta termina la sesión. KryptoPass impone la caducidad
+   del vale, que no se renueva al continuar.
 
-La conexión al host y sus DTO siguen en el prototipo, escritos a mano.
+`host/src/messages.rs` y `packages/connection/src/contract.ts` describen el
+contrato nativo a mano hasta generar los tipos desde Rust.

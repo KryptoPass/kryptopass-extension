@@ -1,4 +1,5 @@
-import { begin, changed, forget, NotificationError, resume } from '../lib/background/login';
+import { begin, forget, navigating, resume } from '../lib/background/login';
+import { HostUnavailable } from '../lib/background/host';
 import { listen } from '../lib/background/page';
 
 const MENU = 'fill';
@@ -13,14 +14,12 @@ async function showStatus(problem?: string): Promise<void> {
   await browser.action.setTitle({ title: problem ?? title });
 }
 
+function report(error: unknown) {
+  return showStatus(browser.i18n.getMessage(error instanceof HostUnavailable ? 'hostMissing' : 'pageChanged'));
+}
+
 function gesture(tab: Browser.tabs.Tab | undefined): void {
-  if (tab?.id === undefined) return;
-  begin(tab.id).then(
-    () => showStatus(),
-    (error: unknown) => showStatus(browser.i18n.getMessage(
-      error instanceof NotificationError ? 'hostMissing' : 'pageChanged',
-    )),
-  );
+  if (tab?.id !== undefined) void begin(tab.id).then(() => showStatus(), report);
 }
 
 export default defineBackground(() => {
@@ -38,10 +37,22 @@ export default defineBackground(() => {
   browser.commands.onCommand.addListener((_command, tab) => gesture(tab));
   browser.contextMenus.onClicked.addListener((_info, tab) => gesture(tab));
 
+  const scheduled = new Map<number, ReturnType<typeof setTimeout>>();
   browser.tabs.onUpdated.addListener((tabId, change) => {
-    if (change.status === 'complete') void resume(tabId);
+    if (change.status === 'loading') void navigating(tabId);
+    if (change.status === 'complete') void navigating(tabId).then(() => resume(tabId)).catch(report);
   });
-  browser.tabs.onRemoved.addListener((tabId) => void forget(tabId));
-
-  listen(changed);
+  browser.tabs.onRemoved.addListener((tabId) => {
+    clearTimeout(scheduled.get(tabId));
+    scheduled.delete(tabId);
+    // Session storage can already be unavailable during browser shutdown.
+    void forget(tabId).catch(() => {});
+  });
+  listen((address, origin, step) => {
+    const { tabId } = address;
+    if (scheduled.has(tabId)) return;
+    scheduled.set(tabId, setTimeout(() => {
+      void resume(tabId, { ...address, origin, step }).catch(report).finally(() => scheduled.delete(tabId));
+    }, 100));
+  });
 });
