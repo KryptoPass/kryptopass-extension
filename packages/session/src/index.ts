@@ -1,0 +1,62 @@
+import type { Role, Target, Verdict } from '@kryptopass/heuristics';
+
+const lifetime = 120_000;
+const roles: readonly Role[] = ['username', 'password', 'oneTimeCode'];
+export type Location = Readonly<{ origin: string; documentId: string; step: number }>;
+export type Session = Location & Readonly<{
+  ticket: string;
+  until: number;
+  given: readonly Role[];
+  missing: readonly Role[];
+}>;
+
+type Decision =
+  | { type: 'stop' | 'noFields' }
+  | { type: 'wait'; session: Session }
+  | { type: 'request'; targets: readonly Target[]; alwaysAsk: boolean };
+
+export function restore(raw: unknown, now: number): Session | undefined {
+  if (!raw || typeof raw !== 'object') return;
+  const x = raw as Partial<Session>;
+  if (typeof x.ticket !== 'string' || !x.ticket.length || x.ticket.length > 256
+    || typeof x.origin !== 'string' || !x.origin || typeof x.documentId !== 'string' || !x.documentId
+    || typeof x.step !== 'number' || !Number.isSafeInteger(x.step) || x.step < 1
+    || typeof x.until !== 'number' || !Number.isSafeInteger(x.until) || x.until <= now
+    || x.until > now + lifetime || !Array.isArray(x.given) || !Array.isArray(x.missing)) return;
+  const used = [...x.given, ...x.missing];
+  if (used.length >= roles.length || new Set(used).size !== used.length
+    || !used.every((role) => roles.includes(role))) return;
+  return {
+    ticket: x.ticket, origin: x.origin, documentId: x.documentId, step: x.step,
+    until: x.until, given: x.given, missing: x.missing,
+  };
+}
+
+export function decide(previous: Session | undefined, at: Location, verdict: Verdict, now: number): Decision {
+  if (previous && (at.origin !== previous.origin || now >= previous.until)) return { type: 'stop' };
+  if (verdict.kind === 'offerUsername') {
+    return previous ? { type: 'stop' }
+      : { type: 'request', alwaysAsk: true, targets: [verdict.candidate] };
+  }
+  if (verdict.kind === 'match') {
+    const targets = verdict.targets.filter(({ role }) =>
+      !previous?.given.includes(role) && !previous?.missing.includes(role));
+    if (targets.length) return { type: 'request', alwaysAsk: false, targets };
+  }
+  return previous ? { type: 'wait', session: { ...previous, ...at } } : { type: 'noFields' };
+}
+
+/** Commit a host response before sending any values to the page. */
+export function record(previous: Session | undefined, at: Location, ticket: string,
+  requested: readonly Role[], received: readonly Role[], now: number): Session {
+  return {
+    origin: at.origin, documentId: at.documentId, step: at.step, ticket,
+    until: previous?.until ?? now + lifetime,
+    given: [...(previous?.given ?? []), ...received],
+    missing: [...(previous?.missing ?? []), ...requested.filter((role) => !received.includes(role))],
+  };
+}
+
+export function complete(session: Session): boolean {
+  return session.given.length + session.missing.length === roles.length;
+}

@@ -10,9 +10,11 @@
     "check": "pnpm -r run typecheck && wxt prepare && tsc --noEmit"
   },
   "dependencies": {
+    "@kryptopass/connection": "workspace:*",
     "@kryptopass/heuristics": "workspace:*",
     "@kryptopass/page-messages": "workspace:*",
-    "@kryptopass/page-parser": "workspace:*"
+    "@kryptopass/page-parser": "workspace:*",
+    "@kryptopass/session": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

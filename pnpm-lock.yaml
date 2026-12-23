@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@kryptopass/connection':
+        specifier: workspace:*
+        version: link:packages/connection
       '@kryptopass/heuristics':
         specifier: workspace:*
         version: link:packages/heuristics
@@ -17,6 +20,9 @@ importers:
       '@kryptopass/page-parser':
         specifier: workspace:*
         version: link:packages/page-parser
+      '@kryptopass/session':
+        specifier: workspace:*
+        version: link:packages/session
     devDependencies:
       typescript:
         specifier: ^5.9.3
@@ -27,6 +33,8 @@ importers:
       wxt:
         specifier: ^0.21.5
         version: 0.21.5(rolldown@1.5.1)(typescript@5.9.3)(vite@8.4.5(jiti@2.7.0))
+
+  packages/connection: {}
 
   packages/heuristics:
     dependencies:
@@ -41,6 +49,12 @@ importers:
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:../page-messages
+
+  packages/session:
+    dependencies:
+      '@kryptopass/heuristics':
+        specifier: workspace:*
+        version: link:../heuristics
 
 packages:
 
