@@ -11,6 +11,7 @@ export class Agent {
   private readonly observer = new MutationObserver(() => this.schedule());
   private timer?: number;
   private expiry?: number;
+  private discovery?: number;
   private until = 0;
   private prepared?: { capture: number; refs: readonly number[] };
 
@@ -35,7 +36,7 @@ export class Agent {
           return;
         case 'prepare': {
           const { capture, refs } = command;
-          const ready = refs.every((ref) => this.parser.resolve(capture, ref) !== null);
+          const ready = this.parser.prepare(capture, refs);
           this.prepared = ready ? { capture, refs } : undefined;
           respond({ v: 1, type: 'prepared', capture, ready } satisfies PageReply);
           return;
@@ -57,6 +58,7 @@ export class Agent {
     this.until = until;
     this.observer.disconnect();
     window.clearTimeout(this.expiry);
+    window.clearInterval(this.discovery);
     window.clearTimeout(this.timer);
     this.timer = undefined;
     const remaining = until - Date.now();
@@ -66,15 +68,26 @@ export class Agent {
       return;
     }
     this.expiry = window.setTimeout(() => this.watch(0), remaining);
-    this.observer.observe(document, {
+    this.observe();
+    this.discovery = window.setInterval(() => {
+      if (Date.now() >= this.until) return this.watch(0);
+      if (this.timer === undefined && this.parser.rootsChanged()) this.schedule();
+    }, 2000);
+    // The next step may already have appeared during the last input event.
+    this.schedule();
+  }
+
+  private observe(): void {
+    this.observer.disconnect();
+    const options = {
       subtree: true, childList: true,
       attributeFilter: [
         'class', 'style', 'hidden', 'type', 'disabled', 'readonly', 'inert', 'open',
-        'aria-hidden', 'autocomplete', 'form', 'role',
+        'aria-hidden', 'autocomplete', 'form', 'role', 'slot', 'maxlength',
       ],
-    });
-    // The next step may already have appeared during the last input event.
-    this.schedule();
+    };
+    this.observer.observe(document, options);
+    for (const root of this.parser.shadowRoots) this.observer.observe(root, options);
   }
 
   private schedule(): void {
@@ -83,6 +96,7 @@ export class Agent {
       this.timer = undefined;
       if (Date.now() >= this.until) return this.watch(0);
       const step = this.parser.changed();
+      this.observe();
       if (!step) return;
       const event: PageMessage = { v: 1, type: 'changed', step };
       void browser.runtime.sendMessage(event).catch(() => this.watch(0));

@@ -12,9 +12,19 @@ export type Block = {
   actions: Element[];
 };
 
+/** Tree-scoped selectors do not see hidden or inert hosts. */
+export function acrossHosts(node: Element, selector: string): boolean {
+  for (;;) {
+    if (Element.prototype.closest.call(node, selector)) return true;
+    const root = Node.prototype.getRootNode.call(node);
+    if (!(root instanceof ShadowRoot)) return false;
+    node = root.host;
+  }
+}
+
 export function visible(node: Element): boolean {
   const box = node.getBoundingClientRect();
-  return node.isConnected && !node.closest('[aria-hidden="true" i]') && box.width > 1 && box.height > 1
+  return node.isConnected && !acrossHosts(node, '[aria-hidden="true" i]') && box.width > 1 && box.height > 1
     && box.right + window.scrollX > 0 && box.bottom + window.scrollY > 0
     && node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
 }
@@ -79,18 +89,41 @@ function containers(free: Input[], buttons: Element[]): Map<Element, Element> | 
   return assigned;
 }
 
-export function blocks(doc: Document): Block[] | null {
+// There is no selector for hosts with an open root. Bound discovery across
+// the whole page and never return a partial set of candidate groups.
+export function openRoots(doc: Document): ShadowRoot[] | null {
+  const roots: ShadowRoot[] = [];
+  let visited = 0;
+  for (let i = 0; i <= roots.length; i++) {
+    const walker = doc.createTreeWalker(i === 0 ? doc : roots[i - 1]!, NodeFilter.SHOW_ELEMENT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (++visited > 60000) return null;
+      const root = (node as Element).shadowRoot;
+      if (root instanceof ShadowRoot) {
+        if (roots.length >= 128) return null;
+        roots.push(root);
+      }
+    }
+  }
+  return roots;
+}
+
+export function blocks(doc: Document, roots: readonly ShadowRoot[]): Block[] | null {
   const inputs: Input[] = [];
   const buttons: Element[] = [];
   const headings: Element[] = [];
-  const controls = doc.querySelectorAll(`input,${button},${heading}`);
-  if (controls.length > 12000) return null;
-  for (const node of controls) {
-    if (node instanceof HTMLInputElement && isFieldType(node.type)) {
-      inputs.push({ node, type: node.type });
-    } else if (Element.prototype.matches.call(node, button)) buttons.push(node);
-    else if (Element.prototype.matches.call(node, heading)) headings.push(node);
-    if (inputs.length > 512 || buttons.length + headings.length > 512) return null;
+  let total = 0;
+  for (const tree of [doc, ...roots]) {
+    const controls = tree.querySelectorAll(`input,${button},${heading}`);
+    total += controls.length;
+    if (total > 12000) return null;
+    for (const node of controls) {
+      if (node instanceof HTMLInputElement && isFieldType(node.type)) {
+        inputs.push({ node, type: node.type });
+      } else if (Element.prototype.matches.call(node, button)) buttons.push(node);
+      else if (Element.prototype.matches.call(node, heading)) headings.push(node);
+      if (inputs.length > 512 || buttons.length + headings.length > 512) return null;
+    }
   }
   const free = inputs.filter(({ node }) => !owner(node));
   const implicit = containers(free, buttons);

@@ -59,7 +59,9 @@ El atajo se cambia en `brave://extensions/shortcuts`.
 
 ## Límites conocidos
 
-- Campos dentro de shadow DOM y accesos en un `iframe`.
+- Admite formularios dentro de raíces de shadow DOM abiertas, incluidas las
+  anidadas. No agrupa controles de raíces distintas, ni accede a raíces
+  cerradas o a un `iframe`.
 - Un login que cambia de dominio necesita otro gesto.
 - Las reglas de texto están pensadas para español e inglés. Pueden confundir
   formularios que no indiquen su propósito.

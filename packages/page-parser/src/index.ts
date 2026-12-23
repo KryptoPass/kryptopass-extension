@@ -1,5 +1,5 @@
 import { limits, type Field, type Group, type Snapshot } from '@kryptopass/page-messages';
-import { blocks, visible, type Block } from './groups';
+import { acrossHosts, blocks, openRoots, visible, type Block } from './groups';
 
 type Binding = { node: HTMLInputElement; root: Element; field: Field; group: Group };
 type Reading = { input: Snapshot['input']; bindings: Map<number, Binding> };
@@ -34,7 +34,8 @@ function describe(block: Block, id: number, count: number, first: number): Group
   }
   function label(node: HTMLInputElement): string {
     const ids = text(node.getAttribute('aria-labelledby') ?? '');
-    const names = ids ? ids.split(/\s+/).map((id) => node.ownerDocument.getElementById(id)) : [];
+    const tree = node.getRootNode() as Document | ShadowRoot;
+    const names = ids ? ids.split(/\s+/).map((id) => tree.getElementById(id)) : [];
     const named = names.flatMap((item) => item ? [caption(item)] : []).join(' ');
     if (named) return text(named);
     if (node.ariaLabel) return text(node.ariaLabel);
@@ -49,8 +50,8 @@ function describe(block: Block, id: number, count: number, first: number): Group
       name: text(node.name, false), id: text(node.id, false), label: label(node),
       placeholder: text(node.placeholder, false),
       maxLength: node.maxLength < 0 ? null : node.maxLength, inputMode: text(node.inputMode),
-      visible: visible(node), editable: !node.matches(':disabled') && !node.readOnly && !node.closest('[inert]'),
-      empty: node.value === '', focused: node === node.ownerDocument.activeElement,
+      visible: visible(node), editable: !node.matches(':disabled') && !node.readOnly && !acrossHosts(node, '[inert]'),
+      empty: node.value === '', focused: node === (node.getRootNode() as Document | ShadowRoot).activeElement,
       written: false,
     };
   });
@@ -65,9 +66,9 @@ function describe(block: Block, id: number, count: number, first: number): Group
   };
 }
 
-function read(doc: Document, groupId: (node: Element) => number,
+function read(doc: Document, roots: readonly ShadowRoot[] | null, groupId: (node: Element) => number,
   written: (node: HTMLInputElement, group: number) => boolean): Reading {
-  const list = blocks(doc);
+  const list = roots && blocks(doc, roots);
   const bindings = new Map<number, Binding>();
   const groups: Group[] = [];
   if (!list) return { input: { groups, incomplete: true }, bindings };
@@ -101,19 +102,36 @@ export class PageParser {
   private capture = 0;
   private step = 1;
   private bindings = new Map<number, Binding>();
-  private readonly roots = new WeakMap<Element, number>();
+  private readonly roots = new WeakMap<Element, { tree: Node; id: number }>();
+  private shadows: readonly ShadowRoot[] = [];
   private lastRoot = 0;
   private manual = false;
 
   constructor(private readonly doc: Document,
     private readonly isWritten: (node: HTMLInputElement, group: number) => boolean) {}
 
+  get shadowRoots(): readonly ShadowRoot[] {
+    return this.shadows;
+  }
+
+  // attachShadow on an existing host produces no light DOM mutation.
+  rootsChanged(): boolean {
+    const roots = openRoots(this.doc);
+    return roots !== null && (roots.length !== this.shadows.length
+      || roots.some((root, i) => root !== this.shadows[i]));
+  }
+
   // Re-rendered fields can be rebound within the same form after a long wait.
   // An identically shaped replacement form still gets a different id.
   private read(): Reading {
-    return read(this.doc, (node) => {
-      const id = this.roots.get(node) ?? ++this.lastRoot;
-      this.roots.set(node, id);
+    const roots = openRoots(this.doc);
+    this.shadows = roots ?? [];
+    return read(this.doc, roots, (node) => {
+      const tree = Node.prototype.getRootNode.call(node);
+      const known = this.roots.get(node);
+      if (known?.tree === tree) return known.id;
+      const id = ++this.lastRoot;
+      this.roots.set(node, { tree, id });
       return id;
     }, (node, group) => this.manual && this.isWritten(node, group));
   }
@@ -123,7 +141,7 @@ export class PageParser {
     for (const binding of next.bindings.values()) {
       if (!available(binding) || !binding.field.empty) continue;
       const prev = old.get(binding.node);
-      if (!prev || !available(prev) || binding.root !== prev.root
+      if (!prev || !available(prev) || binding.root !== prev.root || binding.group.id !== prev.group.id
         || binding.field.type !== prev.field.type
         || binding.field.autocomplete.join(' ') !== prev.field.autocomplete.join(' ')) return true;
     }
@@ -147,12 +165,25 @@ export class PageParser {
     return { ...snapshot, input: { groups: [], incomplete: true } };
   }
 
-  resolve(capture: number, ref: number, afterWrite = false): HTMLInputElement | null {
-    const before = this.bindings.get(ref);
-    if (this.capture !== capture || !before || !available(before)) return null;
+  // All refs are checked synchronously. Only the writes between resolutions
+  // can run page code and require a new traversal for each one.
+  prepare(capture: number, refs: readonly number[]): boolean {
+    if (capture !== this.capture) return false;
     const { bindings } = this.read();
+    return refs.every((ref) => this.resolveIn(bindings, ref, false) !== null);
+  }
+
+  resolve(capture: number, ref: number, afterWrite = false): HTMLInputElement | null {
+    if (capture !== this.capture) return null;
+    return this.resolveIn(this.read().bindings, ref, afterWrite);
+  }
+
+  private resolveIn(bindings: Map<number, Binding>, ref: number, afterWrite: boolean): HTMLInputElement | null {
+    const before = this.bindings.get(ref);
+    if (!before || !available(before)) return null;
     const now = [...bindings.values()].find((b) => b.node === before.node);
-    if (!now || !available(now) || now.root !== before.root || now.field.written !== before.field.written
+    if (!now || !available(now) || now.root !== before.root || now.group.id !== before.group.id
+      || now.field.written !== before.field.written
       || now.group.fields.length !== before.group.fields.length) return null;
     for (const [i, field] of now.group.fields.entries()) {
       const prev = before.group.fields[i]!;
@@ -174,6 +205,7 @@ export class PageParser {
 
   release(): void {
     this.manual = false;
+    this.shadows = [];
     this.bindings.clear();
   }
 }

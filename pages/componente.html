@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Acceso dentro de un componente</title>
+<link rel="stylesheet" href="style.css">
+<div id="component"></div>
+<script>
+  const root = document.getElementById('component').attachShadow({ mode: 'open' });
+  root.innerHTML = `
+    <link rel="stylesheet" href="style.css">
+    <form method="dialog">
+      <h1>Inicia sesión</h1>
+      <label>Usuario<input name="username" autocomplete="username"></label>
+      <button>Siguiente</button>
+    </form>`;
+  const form = root.querySelector('form');
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (form.querySelector('[type=password]')) {
+      location.href = 'casillas.html';
+      return;
+    }
+    form.innerHTML = `
+      <h1>Inicia sesión</h1>
+      <label>Contraseña<input name="password" type="password" autocomplete="current-password"></label>
+      <button>Entrar</button>`;
+  });
+</script>
+<p><a href="index.html">Todas las pruebas</a></p>
+</html>
