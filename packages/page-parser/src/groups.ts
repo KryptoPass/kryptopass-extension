@@ -44,15 +44,22 @@ function source(root: Element): Group['source'] {
   return root instanceof HTMLInputElement ? 'single' : 'container';
 }
 
-// Some first steps put the title just outside the form. Don't extend that
-// context to a password or a form with several visible fields.
+// Some first steps put the title just outside the form, or have no form at
+// all, like Google's. Don't extend that context to a password or a form with
+// several visible fields.
 function precedingHeading(block: Block, headings: Element[]): Element | undefined {
   const fields = block.inputs.filter(({ node }) => visible(node));
   if (fields.length !== 1 || !['text', 'email', 'tel'].includes(fields[0]!.type)) return;
   const region = 'main, [role="main"], section, article, nav, aside, footer, body, ' + boundary;
-  const section = block.root.parentElement?.closest(region);
+  const titled = headings.filter(visible);
+  const inside = (area: Element) => titled.filter((node) => node.closest(region) === area);
+  let section = block.root.parentElement?.closest(region);
+  // A section without a title of its own is under the one of its container.
+  while (section?.matches('section, article') && !inside(section).length) {
+    section = section.parentElement?.closest(region);
+  }
   if (!section || section.matches(boundary)) return;
-  const titles = headings.filter((node) => node.closest(region) === section && visible(node));
+  const titles = inside(section);
   const title = titles[0];
   if (titles.length !== 1 || !title) return;
   if (title.compareDocumentPosition(block.root) & Node.DOCUMENT_POSITION_FOLLOWING) return title;
@@ -158,7 +165,7 @@ export function blocks(doc: Document, roots: readonly ShadowRoot[]): Block[] | n
   const groups = [...byRoot.values()];
   const only = groups[0];
   if (groups.length === 1 && only && !only.heading
-    && (only.source === 'form' || only.source === 'role-form')) {
+    && ['form', 'role-form', 'container'].includes(only.source)) {
     const title = precedingHeading(only, headings);
     if (title) only.heading = title;
   }
