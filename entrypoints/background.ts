@@ -1,6 +1,7 @@
 import { begin, forget, navigating, resume } from '../lib/background/login';
 import { HostUnavailable } from '../lib/background/host';
 import { listen } from '../lib/background/page';
+import { showOpinions } from '../lib/background/view';
 import { progress, saving, tabClosed } from '../lib/background/save';
 
 const MENU = 'fill';
@@ -24,6 +25,7 @@ function gesture(tab: Browser.tabs.Tab | undefined): void {
 }
 
 export default defineBackground(() => {
+  if (import.meta.env.MODE === 'view') showOpinions();
   browser.runtime.onInstalled.addListener(() => {
     browser.contextMenus.create({
       id: MENU,

@@ -1,6 +1,7 @@
 import { classify, type Target, type Verdict } from '@kryptopass/heuristics';
 import { complete, decide, record, type Location, type Session } from '@kryptopass/session';
 import { ask } from './host';
+import { observe } from './model';
 import * as pages from './page';
 import * as storage from './session';
 
@@ -200,6 +201,9 @@ export function begin(tabId: number): Promise<void> {
     } catch (error) {
       await stop(page);
       if (!signal.aborted) throw error;
+    } finally {
+      // Afterwards and apart: it must not delay or change what was filled.
+      void observe(page.snapshot.input, classify(page.snapshot.input, true), page.path);
     }
   }, true);
 }

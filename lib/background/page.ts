@@ -6,7 +6,7 @@ import {
 import type { Place } from '@kryptopass/connection';
 
 export type Address = { tabId: number; documentId: string };
-export type Page = Address & { origin: string; snapshot: Snapshot };
+export type Page = Address & { origin: string; path: string; snapshot: Snapshot };
 const pending = new Map<number, { documentId: string; page?: Page }>();
 const size = (text: string) => new TextEncoder().encode(text).length;
 
@@ -31,7 +31,7 @@ export function listen(changed: (address: Address, origin: string, step: number)
       changed({ tabId, documentId }, origin, message.step);
     } else {
       if (request?.documentId !== documentId || request.page) return respond(false);
-      request.page = { tabId, documentId, origin, snapshot: message };
+      request.page = { tabId, documentId, origin, path: sender.url ? new URL(sender.url).pathname : '', snapshot: message };
     }
     respond(true);
   });

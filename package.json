@@ -7,14 +7,18 @@
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
+    "build:view": "wxt build --mode view",
     "check": "pnpm -r run typecheck && wxt prepare && tsc --noEmit"
   },
   "dependencies": {
     "@kryptopass/connection": "workspace:*",
+    "@kryptopass/decision": "workspace:*",
+    "@kryptopass/form-model": "workspace:*",
     "@kryptopass/heuristics": "workspace:*",
     "@kryptopass/page-messages": "workspace:*",
     "@kryptopass/page-parser": "workspace:*",
-    "@kryptopass/session": "workspace:*"
+    "@kryptopass/session": "workspace:*",
+    "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

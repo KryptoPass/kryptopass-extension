@@ -1,0 +1,14 @@
+{
+  "name": "@kryptopass/decision",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@kryptopass/form-model": "workspace:*",
+    "@kryptopass/heuristics": "workspace:*",
+    "@kryptopass/page-messages": "workspace:*"
+  }
+}

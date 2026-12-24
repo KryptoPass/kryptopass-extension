@@ -30,6 +30,13 @@ Puedes indicar el navegador y el directorio de binarios con
 `just uninstall-host` retira el registro del navegador y conserva el ejecutable.
 El atajo se cambia en `brave://extensions/shortcuts`.
 
+### Ver qué entiende
+
+`pnpm build:view` compila en la misma carpeta una versión que dibuja sobre cada
+página los formularios que encuentra, para qué cree el modelo que son, qué es cada
+campo y qué harían las reglas. La etiqueta abre el texto exacto que lee el modelo.
+No muestra lo escrito en los campos. `pnpm build` vuelve a la versión normal.
+
 ## Cómo funciona
 
 | Carpeta | Qué hace |
@@ -38,7 +45,9 @@ El atajo se cambia en `brave://extensions/shortcuts`.
 | `packages/page-messages/` | Tipos y validación de mensajes entre la página y la extensión |
 | `packages/page-parser/` | Describe los grupos de campos y conserva sus nodos en la página |
 | `packages/heuristics/` | Clasifica el formulario y propone destinos en el service worker |
+| `packages/form-model/` | Pregunta a un modelo local para qué es el formulario; solo se anota |
 | `lib/page/` | Observa cambios y rellena los campos indicados tras un gesto |
+| `packages/decision/` | Junta reglas y modelo en una decisión; solo la enseña el visor |
 | `packages/session/` | Decide si el paso puede continuar y qué campos faltan |
 | `packages/connection/` | Comunica peticiones y valida las respuestas del host |
 | `lib/background/` | Coordina pestañas, documentos, sesión y puerto nativo |

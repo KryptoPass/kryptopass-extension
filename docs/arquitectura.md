@@ -1,8 +1,7 @@
 # Arquitectura
 
-El prototipo ya separa `page-messages`, `page-parser`, `heuristics`, `session`
-y `connection`.
-El resto de los paquetes describe el objetivo.
+El prototipo ya separa `page-messages`, `page-parser`, `heuristics`, `session`,
+`connection`, `form-model` y `decision`. El resto de los paquetes describe el objetivo.
 Primero se divide por **confianza** y después por **responsabilidad**.
 
 ## Zonas
@@ -31,6 +30,8 @@ además hacerse pasar por él.
 | `page-parser` | content | Página → datos: campos, formularios, visibilidad, foco |
 | `page-filler` | content | Escribir valores en los campos indicados |
 | `page-messages` | las dos | Mensajes entre content script y extensión |
+| `form-model` | extensión | Datos → para qué cree el modelo que es el formulario |
+| `decision` | extensión | Reglas + modelo → rellenar, preguntar o nada, con su motivo |
 | `heuristics` | extensión | Datos → qué es cada campo y si se rellena, con el motivo |
 | `site-support` | extensión | Excepciones por aplicación web |
 | `session` | extensión | Gesto, caducidad y qué se entregó ya |
@@ -105,6 +106,34 @@ declaradas por paquete y tipos distintos por zona (sin DOM en la extensión).
 
 `host/src/messages.rs` y `packages/connection/src/contract.ts` describen el
 contrato nativo a mano hasta generar los tipos desde Rust.
+
+## Modelo en observación
+
+Tras cada gesto, cuando el relleno ya terminó, `lib/background/model.ts` pregunta
+al modelo para qué es el formulario. **Solo lo anota: nada usa su respuesta y no
+puede rellenar.** `storage.local` conserva las 200 últimas notas: resultado de las
+reglas, del modelo, su confianza y el tiempo. No guarda el sitio ni texto de la página.
+
+El modelo corre dentro de la extensión, sin red.
+
+## Decisión conjunta
+
+`decision` es el único sitio donde se juntan las reglas y el modelo. Por ahora solo
+la enseña el visor (`pnpm build:view`): **el relleno sigue usando las reglas**.
+
+| Reglas | Modelo | Decisión |
+| --- | --- | --- |
+| rellenan | coincide, duda o falta | rellenar |
+| rellenan | otra cosa, desde el 90 % | preguntar |
+| solo usuario | cualquiera | preguntar |
+| descartan con una prueba firme | cualquiera | nada |
+| no reconocen nada, o solo hay indicios débiles | entrar, desde el 95 % | preguntar |
+
+Son indicios débiles un botón secundario de registro o recuperación
+(`secondaryAction`) y un `new-password` en un formulario cuyo título o botón dice
+entrar (`doubtfulDeclaration`). El modelo solo propone si los campos también están
+claros: ninguno puede parecer una contraseña nueva. Nunca rellena sin confirmación
+ni elige sitio o cuenta.
 
 ## Guardado
 

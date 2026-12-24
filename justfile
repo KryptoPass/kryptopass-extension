@@ -6,6 +6,7 @@ default:
 # Compila la extensión (.output/chrome-mv3) y el host.
 build:
     pnpm install --frozen-lockfile
+    test -f public/model/model.onnx || tools/fetch-model.sh
     pnpm build
     cargo build --release --manifest-path host/Cargo.toml
 
