@@ -64,6 +64,10 @@ export function resolve(group: Group, verdict: Verdict, opinion: Opinion | null)
   if (verdict.kind !== 'abstain') {
     const { intent: purpose } = verdict;
     const targets: Targets = verdict.kind === 'match' ? verdict.targets : [verdict.candidate];
+    // The rules only saw a user: a sign-in confirms their doubt, not a conflict.
+    if (verdict.kind === 'offerUsername' && best && seen === 'login' && best.confidence >= PROPOSE) {
+      return { action: 'ask', purpose: 'login', why: 'modelProposes', targets };
+    }
     if (best && seen && seen !== verdict.intent && best.confidence >= BRAKE) {
       return { action: 'ask', purpose: seen, why: 'modelDisagrees', targets };
     }

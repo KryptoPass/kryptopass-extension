@@ -98,7 +98,7 @@ export function view(): void {
     more.hidden = false;
   }
 
-  function draw({ forms, ms, error }: Answer) {
+  function draw({ forms, ms, incomplete, error }: Answer) {
     layer.replaceChildren();
     more.hidden = true;
     boxes = forms.map((form) => {
@@ -142,6 +142,7 @@ export function view(): void {
     });
     const frames = [...document.querySelectorAll('iframe')].filter((f) => f.offsetWidth > 60 && f.offsetHeight > 40).length;
     all.textContent = error ? `KryptoPass: el modelo falló (${error})`
+      : incomplete ? 'KryptoPass no pudo leer esta página entera'
       : `KryptoPass ve ${forms.length} ${forms.length === 1 ? 'formulario' : 'formularios'} · ${ms} ms`
         + (frames ? ` · ${frames} ${frames === 1 ? 'marco' : 'marcos'} sin mirar` : '');
     place();

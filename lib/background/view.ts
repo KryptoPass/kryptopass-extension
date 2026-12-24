@@ -7,7 +7,7 @@ import { read } from './model';
 
 /** Only for the `view` build: what the model and the rules say of each form, and what both would do. */
 export type Seen = Readonly<{ id: number; opinion: Opinion; verdict: Verdict; decision: Decision; text: readonly string[] }>;
-export type Answer = Readonly<{ capture: number; ms: number; forms: readonly Seen[]; error?: string }>;
+export type Answer = Readonly<{ capture: number; ms: number; incomplete: boolean; forms: readonly Seen[]; error?: string }>;
 
 const size = (text: string) => new TextEncoder().encode(text).length;
 
@@ -32,7 +32,7 @@ export function showOpinions(): void {
       } catch (problem) {
         error = problem instanceof Error ? problem.message : 'unknown';
       }
-      const answer: Answer = { capture, ms: Math.round(performance.now() - started), forms, error };
+      const answer: Answer = { capture, ms: Math.round(performance.now() - started), incomplete: input.incomplete, forms, error };
       try { port.postMessage(answer); } catch { /* the page is gone */ }
     });
   });
