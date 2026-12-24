@@ -12,27 +12,53 @@ function signIn(text: string): boolean {
   return loginOnly.test(label) || login.test(label);
 }
 
+/** One compatible HTML field name, with optional section, address context
+ * and trailing WebAuthn. A token buried in an invalid list is not a role. */
+function credential(field: Field) {
+  const { type, autocomplete: tokens } = field;
+  let i = 0;
+  if (tokens[i]?.startsWith('section-') && tokens[i] !== 'section-') i++;
+  if (tokens[i] === 'shipping' || tokens[i] === 'billing') i++;
+  const name = tokens[i++];
+  if (tokens[i] === 'webauthn') i++;
+  if (i !== tokens.length || type === 'search') return;
+  if (name === 'username' && type !== 'password') return name;
+  if (name === 'one-time-code' && type !== 'email') return name;
+  if ((name === 'current-password' || name === 'new-password') && type === 'password') return name;
+}
+
 function signals(field: Field) {
   const label = words(field.name, field.id, field.placeholder, field.label);
   const tokens = field.autocomplete;
+  const declared = credential(field);
+  if (declared) {
+    const username = declared === 'username';
+    const strongCode = declared === 'one-time-code';
+    const role: Role = username ? 'username' : strongCode ? 'oneTimeCode' : 'password';
+    return {
+      field, label, role, fresh: declared === 'new-password', conflict: false,
+      username, mail: field.type === 'email', explicit: true, strongCode,
+    };
+  }
   const secret = field.type === 'password';
-  const fresh = tokens.includes('new-password') || newPassword.test(label)
+  const fresh = (secret && tokens.includes('new-password')) || newPassword.test(label)
     || (secret && confirmation.test(label));
-  const strongCode = tokens.includes('one-time-code') || otpLabel.test(label);
+  const strongCode = otpLabel.test(label);
   const otp = strongCode || code.test(label)
     || (codeWord.test(label) && field.inputMode === 'numeric'
       && field.maxLength !== null && field.maxLength >= 4 && field.maxLength <= 8);
-  const username = tokens.includes('username') || user.test(label);
+  const username = user.test(label);
   const mail = field.type === 'email' || tokens.includes('email') || email.test(label);
-  const password = secret || tokens.includes('current-password');
-  const conflict = (password && (!secret || otp || tokens.includes('username') || tokens.includes('email')))
+  const conflict = (secret && (otp || tokens.includes('username') || tokens.includes('email')))
+    || (!secret && tokens.includes('current-password')) || tokens.includes('one-time-code')
     || (otp && (field.type === 'email' || tokens.includes('email') || tokens.includes('username')))
-    || (field.type === 'search' && (otp || password || username));
+    || (field.type === 'search' && (otp || username));
   const role: Role | null = field.type === 'search' ? null
-    : password ? 'password' : otp ? 'oneTimeCode' : username || mail ? 'username' : null;
-  const explicit = tokens.some((t) => ['username', 'current-password', 'one-time-code'].includes(t));
-  return { field, label, role, fresh, conflict, username, mail, explicit, strongCode };
+    : secret ? 'password' : otp ? 'oneTimeCode' : username || mail ? 'username' : null;
+  return { field, label, role, fresh, conflict, username, mail, explicit: false, strongCode };
 }
+
+const payment = (field: Field) => field.autocomplete.some((t) => t.startsWith('cc-') || t.startsWith('transaction-'));
 
 function abstain(group: number | null, reason: Reason, intent: Intent = 'uncertain'): Verdict {
   return { kind: 'abstain', intent, group, reasons: [reason] };
@@ -41,15 +67,15 @@ function abstain(group: number | null, reason: Reason, intent: Intent = 'uncerta
 function splitCode(group: Group, cells: ReturnType<typeof signals>[]): Verdict {
   const { id } = group;
   const heading = words(group.heading);
-  const explicit = cells.some((s) => s.field.autocomplete.includes('one-time-code'));
+  const explicit = cells.some((s) => s.explicit && s.strongCode);
   const [first, ...rest] = cells;
   if (!first || cells.length < 4 || cells.length > limits.codeCells || cells.length !== group.fields.length
     || notCode.test(heading)
     || !(explicit || code.test(heading) || otpLabel.test(heading) || cells.some((s) => s.role === 'oneTimeCode'))
-    || !cells.every(({ field, role, label }) =>
+    || !cells.every(({ field, role, label, explicit: declared }) =>
       field.maxLength === 1 && (field.type === 'text' || field.type === 'tel')
       && (role === null || role === 'oneTimeCode') && !notCode.test(label)
-      && field.autocomplete.every((token) => token === 'one-time-code' || token === 'off')
+      && (declared || field.autocomplete.every((token) => token === 'off'))
       && (explicit || field.inputMode === 'numeric' || field.type === 'tel'))) {
     return abstain(id, 'ambiguousField');
   }
@@ -67,9 +93,10 @@ function interpret(group: Group, manual: boolean): Verdict {
   const fields = group.fields.map(signals);
   const visible = fields.filter(({ field }) => field.visible);
   const password = visible.find((s) => s.role === 'password');
+  if (visible.some((s) => payment(s.field))) return abstain(id, 'conflictingSignals', 'other');
   const loginHeading = signIn(group.heading);
   const loginContext = loginHeading || signIn(group.submit);
-  const proven = loginContext || fields.some((s) => s.field.autocomplete.includes('current-password'));
+  const proven = loginContext || visible.some((s) => s.explicit && s.role === 'password' && !s.fresh);
   // A help link can be nested inside the label of a credential.
   const labels = fields.map(({ label, role }) => proven && password && (role === 'username' || role === 'password')
     ? label.replace(forgot, '') : label);
@@ -84,11 +111,15 @@ function interpret(group: Group, manual: boolean): Verdict {
   if (recover.test(intent)) return abstain(id, 'conflictingSignals', 'recovery');
   if (change.test(intent)) return abstain(id, 'newPassword', 'passwordChange');
   if (signup.test(intent)) return abstain(id, 'conflictingSignals', 'signup');
-  if (visible.some(({ field, label }) => profile.test(label)
+  if (visible.some(({ field, label, explicit }) => (!explicit && profile.test(label))
     || field.autocomplete.some((token) => ['given-name', 'family-name', 'bday'].includes(token)))) {
     return abstain(id, 'conflictingSignals', 'signup');
   }
-  if (fields.some((s) => s.fresh)) {
+  // Some sites put new-password on both the user and the OTP. Only disregard
+  // it there if a separate password is visible and we recognize the field.
+  const possibleNew = fields.some((s) => s.fresh || (s.field.autocomplete.includes('new-password')
+    && (!password || (s.role !== 'username' && !s.strongCode))));
+  if (possibleNew) {
     const current = fields.some((s) => s.role === 'password' && !s.fresh);
     return abstain(id, 'newPassword', current ? 'passwordChange' : 'signup');
   }
@@ -96,6 +127,13 @@ function interpret(group: Group, manual: boolean): Verdict {
   if (fields.some((s) => s.conflict)) return abstain(id, 'conflictingSignals');
   if (visible.some((s) => s.field.maxLength === 1)) return splitCode(group, visible);
 
+  // A secondary email or a label mentioning a code cannot compete with
+  // an explicit destination. Two declarations still require abstention.
+  for (const role of ['username', 'oneTimeCode'] as const) {
+    if (visible.some((s) => s.explicit && s.role === role)) {
+      for (const s of visible) if (!s.explicit && s.role === role) s.role = null;
+    }
+  }
   const [identifier, secret] = visible;
   const inferred = visible.length === 2 && identifier?.field.type === 'text'
     && !identifier.role && secret?.role === 'password'
@@ -171,23 +209,22 @@ export function classify(input: HeuristicsInput, manual: boolean): Verdict {
     : abstain(null, 'ambiguousGroup');
 }
 
-/** What to offer to save of a form the user has just sent. It hands nothing
- * over and the user has the last word, so it asks for far less evidence than
- * filling: a password beside someone's name. All of `usernames` must hold the
+/** Choose a submitted pair for a local save prompt. All of `usernames` must hold the
  * same value, and so must all of `passwords`: a repeated one is a confirmation,
  * and a different one means that a password is being changed. */
 export function accountFields(group: Group, action: string) {
   const purpose = words(group.heading, action);
   if (recover.test(purpose) || change.test(purpose) || replaces.test(purpose) || aside.test(words(action))) return;
   const fields = group.fields.filter((field) => field.visible && !field.empty).map(signals);
-  const passwords = fields.filter(({ field }) => field.type === 'password');
+  if (fields.some((s) => payment(s.field) || s.conflict)) return;
+  const passwords = fields.filter((s) => s.role === 'password');
   if (!passwords.length || passwords.length > 2 || passwords.some(({ label }) => notAccount.test(label))) return;
-  const names = fields.filter(({ field, label, role }) => ['text', 'email', 'tel', 'number'].includes(field.type)
-    && role !== 'oneTimeCode' && !profile.test(label) && !notAccount.test(label)
+  const names = fields.filter(({ field, label, role, explicit }) => ['text', 'email', 'tel', 'number'].includes(field.type)
+    && role !== 'oneTimeCode' && (explicit || !profile.test(label)) && !notAccount.test(label)
     && !field.autocomplete.some((token) => /-name$|^(bday|name|organization)|^address|postal|country/.test(token)));
   // The first kind there is, from the most to the least certain.
   const kinds = [
-    names.filter((s) => s.field.autocomplete.includes('username')),
+    names.filter((s) => s.explicit && s.username),
     names.filter((s) => s.username && !s.mail),
     names.filter((s) => s.mail),
     names.filter((s) => s.field.type === 'tel' || phone.test(s.label)),

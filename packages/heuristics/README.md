@@ -8,6 +8,19 @@ ofrecerse al usuario; la sesión decide cuándo preguntar.
 Las reglas reconocen principalmente formularios en español e inglés. No usan
 DOM, red, historial ni datos de la bóveda. El resultado no autoriza entregas.
 
+## Prioridad de `autocomplete`
+
+Una declaración válida y compatible con el tipo del campo fija su función:
+`username`, `current-password`, `new-password` o `one-time-code`. Se admiten
+`section-…`, `shipping` o `billing` y el sufijo `webauthn` en el orden de HTML.
+`off` no identifica una función. Cuando falta una declaración clara, se usan
+las etiquetas y la disposición de los campos.
+
+Identificar el campo no confirma el propósito del formulario. Se mantienen
+los vetos de registro, recuperación, cambio de contraseña y datos de pago.
+Una contraseña con `new-password` impide el relleno aunque el botón diga
+«Entrar». `accountFields` excluye los códigos de un solo uso del guardado.
+
 ## Añadir una frase o un idioma
 
 Edita `src/words.json`. Cada idioma agrupa frases por intención. Por ejemplo,
