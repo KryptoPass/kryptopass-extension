@@ -39,7 +39,9 @@ export class Agent {
           const ready = this.parser.prepare(capture, refs);
           this.prepared = ready ? { capture, refs } : undefined;
           const area = ready ? this.parser.area(refs) : null;
-          const shown = ready && command.shown ? this.parser.shown(refs) : null;
+          const { who } = command;
+          const shown = !ready || who === null ? null
+            : who === 'page' ? this.parser.shown(refs) : this.parser.typed(who);
           respond({ v: 1, type: 'prepared', capture, ready, area, shown } satisfies PageReply);
           return;
         }

@@ -52,9 +52,15 @@ function groupDescription(page: pages.Page, verdict: Verdict, targets: readonly 
 }
 
 function decision(page: pages.Page, verdict: Verdict, previous?: Session) {
-  const written = page.snapshot.input.groups.flatMap((g) =>
-    g.fields.filter((field) => field.written).map((field) => field.ref));
-  return decide(previous, location(page), verdict, Date.now(), written);
+  const fields = page.snapshot.input.groups.flatMap((g) => g.fields);
+  const written = fields.filter((field) => field.written).map(({ ref }) => ref);
+  return decide(previous, location(page), verdict, Date.now(), written, occupied(page));
+}
+
+/** Fields with text that is not ours. */
+function occupied(page: pages.Page): number[] {
+  return page.snapshot.input.groups.flatMap((g) => g.fields)
+    .filter((field) => !field.empty && !field.written).map(({ ref }) => ref);
 }
 
 /** One fresh scan after the wait. Never transfer the answer to a different
@@ -63,7 +69,7 @@ async function recheck(page: pages.Page, verdict: Verdict, targets: readonly Tar
   previous: Session | undefined, signal: AbortSignal) {
   const fresh = await pages.scan(page, !previous);
   if (signal.aborted || fresh.origin !== page.origin || fresh.documentId !== page.documentId) return;
-  const current = classify(fresh.snapshot.input);
+  const current = classify(fresh.snapshot.input, !previous);
   if (current.kind !== verdict.kind || current.intent !== verdict.intent || current.group !== verdict.group) return;
   const plan = decision(fresh, current, previous);
   if (plan.type !== 'request' || plan.targets.length !== targets.length
@@ -74,7 +80,7 @@ async function recheck(page: pages.Page, verdict: Verdict, targets: readonly Tar
 async function handle(page: pages.Page, signal: AbortSignal, previous?: Session): Promise<void> {
   const { tabId, origin } = page;
   if (signal.aborted) return;
-  const verdict = classify(page.snapshot.input);
+  const verdict = classify(page.snapshot.input, !previous);
   const plan = decision(page, verdict, previous);
   if (import.meta.env.DEV) console.debug('KryptoPass', plan.type, verdict.intent, verdict.reasons);
   if (plan.type === 'wait') {
@@ -91,11 +97,16 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   }
 
   const fields = plan.targets.map(({ role }) => role);
-  // With a username to fill the page does not know who signs in. A code step
-  // may show the address it was sent to, which can be another.
-  const asksWho = !fields.includes('username') && (!previous || fields.includes('password'));
-  const ready = await pages.prepare(page, plan.targets.flatMap(({ refs }) => refs), asksWho);
+  // Someone typed a username, or the page shows one. A code step may show the
+  // address it was sent to, which can be another.
+  const taken = occupied(page);
+  const typed = plan.targets.find(({ role, refs }) => role === 'username' && taken.includes(refs[0]))?.refs[0];
+  const who = typed ?? (!fields.includes('username') && (!previous || fields.includes('password')) ? 'page' : null);
+  const ready = await pages.prepare(page, plan.targets.flatMap(({ refs }) => refs), who);
   if (!ready) throw new Error('page changed');
+  // Text that is no username cannot choose an account, and it must not be lost
+  // without asking.
+  const gesture = plan.gesture === 'login' && typed !== undefined && !ready.shown ? 'change' : plan.gesture;
   const place = previous ? null : await pages.placeOf(tabId, ready.area).catch(() => null);
   if (signal.aborted) return stop(page);
   // Remove the prior state while Continue is outstanding. If the worker dies
@@ -110,7 +121,7 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   }
   const reply = await ask(previous
     ? { type: 'continue', origin, ticket: previous.ticket, fields, shown: ready.shown }
-    : { type: 'start', origin, fields, gesture: plan.gesture, place, shown: ready.shown }, signal).finally(() => {
+    : { type: 'start', origin, fields, gesture, place, shown: ready.shown }, signal).finally(() => {
     if (pendingChoice?.signal === signal) pendingChoice = undefined;
   });
   const receivedAt = Date.now();
@@ -120,7 +131,10 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   const checked = await recheck(page, verdict, plan.targets, previous, signal);
   if (!checked) throw new Error('page changed');
   const received = fields.filter((field) => Object.hasOwn(reply.values, field));
-  if (plan.gesture === 'change' && received.length !== fields.length) {
+  // Never leave part of one account beside part of another.
+  const keeps = plan.targets.some(({ role, refs }) => !received.includes(role)
+    && refs.some((ref) => taken.includes(ref)));
+  if (keeps || (gesture === 'change' && received.length !== fields.length)) {
     throw new Error('incomplete replacement');
   }
   const session = record(previous, location(checked.page), reply.ticket, fields, received, receivedAt);

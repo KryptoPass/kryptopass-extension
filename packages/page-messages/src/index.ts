@@ -46,6 +46,8 @@ export type PageMessage = Snapshot | Readonly<{ v: 1; type: 'changed'; step: num
 /** Box around the fields, in CSS pixels of the viewport: left, top, width,
  * height. Only a hint of where to show the choice. */
 export type Area = readonly [number, number, number, number];
+/** Whom to read: the user typed in a field, the one the page shows, or none. */
+export type Who = number | 'page' | null;
 export type Write = Readonly<{ ref: number; value: string }>;
 export type PageReply =
   | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean; area: Area | null; shown: string | null }>
@@ -53,7 +55,7 @@ export type PageReply =
 export type Command =
   | Readonly<{ v: 1; type: 'scan'; manual: boolean }>
   | Readonly<{ v: 1; type: 'watch'; until: number }>
-  | Readonly<{ v: 1; type: 'prepare'; capture: number; refs: readonly number[]; shown: boolean }>
+  | Readonly<{ v: 1; type: 'prepare'; capture: number; refs: readonly number[]; who: Who }>
   | Readonly<{ v: 1; type: 'fill'; capture: number; until: number; writes: readonly Write[] }>;
 
 type Size = (json: string) => number;
@@ -173,9 +175,9 @@ export function readCommand(x: unknown, size: Size): Result<Command> {
       }
       break;
     case 'prepare':
-      if (keys(x, ['v', 'type', 'capture', 'refs', 'shown']) && integer(x.capture) && validRefs(x.refs)
-        && typeof x.shown === 'boolean') {
-        return { ok: true, message: { v: 1, type: 'prepare', capture: x.capture, refs: x.refs, shown: x.shown } };
+      if (keys(x, ['v', 'type', 'capture', 'refs', 'who']) && integer(x.capture) && validRefs(x.refs)
+        && (x.who === null || x.who === 'page' || integer(x.who))) {
+        return { ok: true, message: { v: 1, type: 'prepare', capture: x.capture, refs: x.refs, who: x.who } };
       }
       break;
     case 'fill':

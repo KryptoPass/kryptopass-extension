@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import {
-  readCommand, readPageMessage, readPageReply, type Area, type Command, type Snapshot, type Write,
+  readCommand, readPageMessage, readPageReply, type Area, type Command, type Snapshot, type Who, type Write,
 } from '@kryptopass/page-messages';
 import type { Place } from '@kryptopass/connection';
 
@@ -75,10 +75,10 @@ export async function scan(address: Address, manual = false): Promise<Page> {
 
 type Ready = { area: Area | null; shown: string | null };
 
-/** `undefined` if the fields changed. `shown` asks for the user on the page. */
-export async function prepare(page: Page, refs: number[], shown = false): Promise<Ready | undefined> {
+/** `undefined` if the fields changed. `who` says whose name to read. */
+export async function prepare(page: Page, refs: number[], who: Who = null): Promise<Ready | undefined> {
   const { capture } = page.snapshot;
-  const reply = readPageReply(await send(page, { v: 1, type: 'prepare', capture, refs, shown }));
+  const reply = readPageReply(await send(page, { v: 1, type: 'prepare', capture, refs, who }));
   if (reply.ok && reply.message.type === 'prepared' && reply.message.capture === capture
     && reply.message.ready) return { area: reply.message.area, shown: reply.message.shown };
 }

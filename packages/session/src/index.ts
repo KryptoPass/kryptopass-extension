@@ -33,7 +33,7 @@ export function restore(raw: unknown, now: number): Session | undefined {
 }
 
 export function decide(previous: Session | undefined, at: Location, verdict: Verdict, now: number,
-  written: readonly number[]): Decision {
+  written: readonly number[], occupied: readonly number[]): Decision {
   if (previous && (at.origin !== previous.origin || now >= previous.until)) return { type: 'stop' };
   if (verdict.kind === 'offerUsername') {
     return previous ? { type: 'stop' }
@@ -43,7 +43,11 @@ export function decide(previous: Session | undefined, at: Location, verdict: Ver
   if (verdict.kind === 'match') {
     const targets = verdict.targets.filter(({ role }) =>
       !previous?.given.includes(role) && !previous?.missing.includes(role));
-    const change = targets.some(({ refs }) => refs.some((ref) => written.includes(ref)));
+    const has = (list: readonly number[]) => ({ refs }: Target) => refs.some((ref) => list.includes(ref));
+    // A typed username tells which account it is; a typed secret is about to
+    // be lost, so the user chooses what replaces it.
+    const change = targets.some(has(written))
+      || targets.some((target) => target.role !== 'username' && has(occupied)(target));
     if (change && previous) return { type: 'stop' };
     if (targets.length) return { type: 'request', gesture: change ? 'change' : 'login', targets };
   }

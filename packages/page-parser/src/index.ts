@@ -89,8 +89,8 @@ function read(doc: Document, roots: readonly ShadowRoot[] | null, groupId: (node
   return { input: { groups, incomplete: false }, bindings };
 }
 
-function available({ field, group }: Binding): boolean {
-  return !group.truncated && field.visible && field.editable && (field.empty || field.written);
+function available({ field, group }: Binding, manual: boolean): boolean {
+  return !group.truncated && field.visible && field.editable && (field.empty || manual);
 }
 
 /** Ignore numbering and focus changes while a notification is open. */
@@ -140,9 +140,9 @@ export class PageParser {
   private hasNewFields(next: Reading): boolean {
     const old = new Map([...this.bindings.values()].map((b) => [b.node, b]));
     for (const binding of next.bindings.values()) {
-      if (!available(binding) || !binding.field.empty) continue;
+      if (!available(binding, false) || !binding.field.empty) continue;
       const prev = old.get(binding.node);
-      if (!prev || !available(prev) || binding.root !== prev.root || binding.group.id !== prev.group.id
+      if (!prev || !available(prev, false) || binding.root !== prev.root || binding.group.id !== prev.group.id
         || binding.field.type !== prev.field.type
         || binding.field.autocomplete.join(' ') !== prev.field.autocomplete.join(' ')) return true;
     }
@@ -181,9 +181,9 @@ export class PageParser {
 
   private resolveIn(bindings: Map<number, Binding>, ref: number, afterWrite: boolean): HTMLInputElement | null {
     const before = this.bindings.get(ref);
-    if (!before || !available(before)) return null;
+    if (!before || !available(before, this.manual)) return null;
     const now = [...bindings.values()].find((b) => b.node === before.node);
-    if (!now || !available(now) || now.root !== before.root || now.group.id !== before.group.id
+    if (!now || !available(now, this.manual) || now.root !== before.root || now.group.id !== before.group.id
       || now.field.written !== before.field.written
       || now.group.fields.length !== before.group.fields.length) return null;
     for (const [i, field] of now.group.fields.entries()) {
@@ -211,6 +211,12 @@ export class PageParser {
     const right = Math.min(window.innerWidth, Math.max(...boxes.map((box) => box.right)));
     const bottom = Math.min(window.innerHeight, Math.max(...boxes.map((box) => box.bottom)));
     return right > left && bottom > top ? [left, top, right - left, bottom - top] : null;
+  }
+
+  /** What the user already typed in a field, as one name. */
+  typed(ref: number): string | null {
+    const text = this.bindings.get(ref)?.node.value.trim() ?? '';
+    return text && text.length <= 254 && !/\p{Cc}/u.test(text) ? text : null;
   }
 
   /** The user the page shows around some fields, if it shows exactly one. */

@@ -74,7 +74,7 @@ function splitCode(group: Group, cells: ReturnType<typeof signals>[]): Verdict {
   };
 }
 
-function interpret(group: Group): Verdict {
+function interpret(group: Group, manual: boolean): Verdict {
   const { id } = group;
   if (group.truncated) return abstain(id, 'truncatedGroup');
   const fields = group.fields.map(signals);
@@ -124,18 +124,13 @@ function interpret(group: Group): Verdict {
   }
   const targets = visible.filter((s) => s.role);
   const recognized = proven || (password && group.source !== 'single') || codes[0]?.explicit || users[0]?.explicit;
-  if (recognized && targets.some(({ field }) => !field.written)
+  // Only the user's gesture may replace what a field already holds.
+  if (!manual && recognized && targets.some(({ field }) => !field.written)
     && targets.every(({ field }) => field.editable && !field.empty && field.maxLength !== 0)) {
     return abstain(id, 'filledFields');
   }
   const eligible = targets.filter(({ field }) =>
-    field.editable && (field.empty || field.written) && field.maxLength !== 0);
-  // A change replaces a complete set. Never pair a new password with
-  // a username the user edited or cleared after the previous fill.
-  if (visible.some(({ field }) => field.written)
-    && visible.some(({ field, role }) => role && (!field.written || !field.editable))) {
-    return abstain(id, 'conflictingSignals');
-  }
+    field.editable && (field.empty || manual) && field.maxLength !== 0);
   if (!eligible.length) return abstain(id, 'ineligibleField');
   const first = eligible[0]!;
   const reason = first.explicit ? 'autocomplete'
@@ -170,9 +165,10 @@ function interpret(group: Group): Verdict {
   };
 }
 
-export function classify(input: HeuristicsInput): Verdict {
+/** `manual` is for the user's gesture: it may also target fields with text. */
+export function classify(input: HeuristicsInput, manual: boolean): Verdict {
   if (input.incomplete) return abstain(null, 'incompleteScan');
-  const results = input.groups.map(interpret);
+  const results = input.groups.map((group) => interpret(group, manual));
   const candidates = results.filter((result) => result.kind !== 'abstain');
   if (!candidates.length) {
     return results.length === 1 ? results[0]! : abstain(null, 'insufficientEvidence');
