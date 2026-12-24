@@ -44,6 +44,7 @@ export const code = contains(alternatives('verification'));
 export const codeWord = contains(alternatives('code'));
 export const otpLabel = contains(alternatives('otp'));
 export const user = contains(alternatives('user', ' ?'));
+export const secretWord = contains(alternatives('secret'));
 export const email = contains(alternatives('email', ' ?'));
 export const notCode = contains(alternatives('notCode'));
 export const notAccount = contains(alternatives('notCode'), alternatives('identification'));

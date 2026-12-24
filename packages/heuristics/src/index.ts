@@ -2,7 +2,7 @@ import { limits, type Field, type Group, type HeuristicsInput } from '@kryptopas
 import type { Intent, Reason, Role, Target, Verdict } from './verdict';
 import {
   aside, change, code, codeWord, confirmation, email, forgot, login, loginButton, loginOnly, newsletter,
-  newPassword, notAccount, notCode, otpLabel, phone, profile, recover, replaces, signup, user, words,
+  newPassword, notAccount, notCode, otpLabel, phone, profile, recover, replaces, secretWord, signup, user, words,
 } from './words';
 export type { Intent, Reason, Role, Target, Verdict } from './verdict';
 
@@ -61,6 +61,17 @@ function signals(field: Field) {
   return { field, label, role, fresh, conflict, username, mail, explicit: false, strongCode };
 }
 
+/** Some banks also mask the user, so both look like passwords. Only the first
+ * of exactly two, when its own name asks for a user and not for a secret. */
+function read(fields: readonly Field[]) {
+  const all = fields.map(signals);
+  const [first, second, ...rest] = all.filter(({ field }) => field.visible && field.type === 'password');
+  const asksUser = (s: ReturnType<typeof signals>) => s.username && !secretWord.test(s.label);
+  if (first && second && !rest.length && !first.explicit && !first.fresh && !first.conflict
+    && asksUser(first) && !asksUser(second)) first.role = 'username';
+  return all;
+}
+
 const payment = (field: Field) => field.autocomplete.some((t) => t.startsWith('cc-') || t.startsWith('transaction-'));
 
 function abstain(group: number | null, reason: Reason, intent: Intent = 'uncertain'): Verdict {
@@ -93,7 +104,7 @@ function splitCode(group: Group, cells: ReturnType<typeof signals>[]): Verdict {
 function interpret(group: Group, manual: boolean): Verdict {
   const { id } = group;
   if (group.truncated) return abstain(id, 'truncatedGroup');
-  const fields = group.fields.map(signals);
+  const fields = read(group.fields);
   const visible = fields.filter(({ field }) => field.visible);
   const password = visible.find((s) => s.role === 'password');
   if (visible.some((s) => payment(s.field))) return abstain(id, 'conflictingSignals', 'other');
@@ -236,11 +247,11 @@ export function classify(input: HeuristicsInput, manual: boolean): Verdict {
 export function accountFields(group: Group, action: string) {
   const purpose = words(group.heading, action);
   if (recover.test(purpose) || change.test(purpose) || replaces.test(purpose) || aside.test(words(action))) return;
-  const fields = group.fields.filter((field) => field.visible && !field.empty).map(signals);
+  const fields = read(group.fields.filter((field) => field.visible && !field.empty));
   if (fields.some((s) => payment(s.field) || s.conflict)) return;
   const passwords = fields.filter((s) => s.role === 'password');
   if (!passwords.length || passwords.length > 2 || passwords.some(({ label }) => notAccount.test(label))) return;
-  const names = fields.filter(({ field, label, role, explicit }) => ['text', 'email', 'tel', 'number'].includes(field.type)
+  const names = fields.filter(({ field, label, role, explicit }) => (role === 'username' || ['text', 'email', 'tel', 'number'].includes(field.type))
     && role !== 'oneTimeCode' && (explicit || !profile.test(label)) && !notAccount.test(label)
     && !field.autocomplete.some((token) => /-name$|^(bday|name|organization)|^address|postal|country/.test(token)));
   // The first kind there is, from the most to the least certain.
