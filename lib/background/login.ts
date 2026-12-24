@@ -91,7 +91,10 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   }
 
   const fields = plan.targets.map(({ role }) => role);
-  const ready = await pages.prepare(page, plan.targets.flatMap(({ refs }) => refs));
+  // With a username to fill the page does not know who signs in. A code step
+  // may show the address it was sent to, which can be another.
+  const asksWho = !fields.includes('username') && (!previous || fields.includes('password'));
+  const ready = await pages.prepare(page, plan.targets.flatMap(({ refs }) => refs), asksWho);
   if (!ready) throw new Error('page changed');
   const place = previous ? null : await pages.placeOf(tabId, ready.area).catch(() => null);
   if (signal.aborted) return stop(page);
@@ -106,8 +109,8 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
     pendingChoice = { page, signal };
   }
   const reply = await ask(previous
-    ? { type: 'continue', origin, ticket: previous.ticket, fields }
-    : { type: 'start', origin, fields, gesture: plan.gesture, place }, signal).finally(() => {
+    ? { type: 'continue', origin, ticket: previous.ticket, fields, shown: ready.shown }
+    : { type: 'start', origin, fields, gesture: plan.gesture, place, shown: ready.shown }, signal).finally(() => {
     if (pendingChoice?.signal === signal) pendingChoice = undefined;
   });
   const receivedAt = Date.now();

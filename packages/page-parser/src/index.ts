@@ -1,5 +1,6 @@
 import { limits, type Area, type Field, type Group, type Snapshot } from '@kryptopass/page-messages';
 import { acrossHosts, blocks, openRoots, visible, type Block } from './groups';
+import { shownUser } from './shown';
 
 type Binding = { node: HTMLInputElement; root: Element; field: Field; group: Group };
 type Reading = { input: Snapshot['input']; bindings: Map<number, Binding> };
@@ -210,6 +211,13 @@ export class PageParser {
     const right = Math.min(window.innerWidth, Math.max(...boxes.map((box) => box.right)));
     const bottom = Math.min(window.innerHeight, Math.max(...boxes.map((box) => box.bottom)));
     return right > left && bottom > top ? [left, top, right - left, bottom - top] : null;
+  }
+
+  /** The user the page shows around some fields, if it shows exactly one. */
+  shown(refs: readonly number[]): string | null {
+    const targets = refs.flatMap((ref) => this.bindings.get(ref) ?? []);
+    const root = targets[0]?.root;
+    return root ? shownUser(root, new Set(targets.map(({ node }) => node))) : null;
   }
 
   groupOf(ref: number): number {

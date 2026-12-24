@@ -163,8 +163,10 @@ export function blocks(doc: Document, roots: readonly ShadowRoot[]): Block[] | n
     if (block && visible(node)) block.actions.push(node);
   }
   const groups = [...byRoot.values()];
-  const only = groups[0];
-  if (groups.length === 1 && only && !only.heading
+  // The next step may already be there, hidden.
+  const shown = groups.filter((block) => block.inputs.some(({ node }) => visible(node)));
+  const only = shown[0];
+  if (shown.length === 1 && only && !only.heading
     && ['form', 'role-form', 'container'].includes(only.source)) {
     const title = precedingHeading(only, headings);
     if (title) only.heading = title;

@@ -48,12 +48,12 @@ export type PageMessage = Snapshot | Readonly<{ v: 1; type: 'changed'; step: num
 export type Area = readonly [number, number, number, number];
 export type Write = Readonly<{ ref: number; value: string }>;
 export type PageReply =
-  | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean; area: Area | null }>
+  | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean; area: Area | null; shown: string | null }>
   | Readonly<{ v: 1; type: 'filled'; capture: number; refs: readonly number[] }>;
 export type Command =
   | Readonly<{ v: 1; type: 'scan'; manual: boolean }>
   | Readonly<{ v: 1; type: 'watch'; until: number }>
-  | Readonly<{ v: 1; type: 'prepare'; capture: number; refs: readonly number[] }>
+  | Readonly<{ v: 1; type: 'prepare'; capture: number; refs: readonly number[]; shown: boolean }>
   | Readonly<{ v: 1; type: 'fill'; capture: number; until: number; writes: readonly Write[] }>;
 
 type Size = (json: string) => number;
@@ -133,11 +133,17 @@ function isArea(x: unknown): x is Area {
     && x.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e6);
 }
 
+function isUser(x: unknown): x is string {
+  return typeof x === 'string' && x.length > 0 && x.length <= 254 && !/\p{Cc}/u.test(x);
+}
+
 export function readPageReply(x: unknown): Result<PageReply> {
   if (!record(x) || x.v !== 1 || !integer(x.capture)) return invalid;
-  if (x.type === 'prepared' && keys(x, ['v', 'type', 'capture', 'ready', 'area'])
-    && typeof x.ready === 'boolean' && (x.area === null || isArea(x.area))) {
-    return { ok: true, message: { v: 1, type: 'prepared', capture: x.capture, ready: x.ready, area: x.area } };
+  if (x.type === 'prepared' && keys(x, ['v', 'type', 'capture', 'ready', 'area', 'shown'])
+    && typeof x.ready === 'boolean' && (x.area === null || isArea(x.area))
+    && (x.shown === null || isUser(x.shown))) {
+    const { capture, ready, area, shown } = x;
+    return { ok: true, message: { v: 1, type: 'prepared', capture, ready, area, shown } };
   }
   if (x.type === 'filled' && keys(x, ['v', 'type', 'capture', 'refs']) && validRefs(x.refs, 0)) {
     return { ok: true, message: { v: 1, type: 'filled', capture: x.capture, refs: x.refs } };
@@ -167,8 +173,9 @@ export function readCommand(x: unknown, size: Size): Result<Command> {
       }
       break;
     case 'prepare':
-      if (keys(x, ['v', 'type', 'capture', 'refs']) && integer(x.capture) && validRefs(x.refs)) {
-        return { ok: true, message: { v: 1, type: 'prepare', capture: x.capture, refs: x.refs } };
+      if (keys(x, ['v', 'type', 'capture', 'refs', 'shown']) && integer(x.capture) && validRefs(x.refs)
+        && typeof x.shown === 'boolean') {
+        return { ok: true, message: { v: 1, type: 'prepare', capture: x.capture, refs: x.refs, shown: x.shown } };
       }
       break;
     case 'fill':

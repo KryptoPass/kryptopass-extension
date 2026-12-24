@@ -30,11 +30,14 @@ pub enum Ask {
         fields: Vec<String>,
         gesture: String,
         place: Option<Place>,
+        /// The user the page already shows.
+        shown: Option<String>,
     },
     Continue {
         ticket: String,
         origin: String,
         fields: Vec<String>,
+        shown: Option<String>,
     },
     Notice {
         reason: String,
@@ -60,7 +63,7 @@ impl Request {
         if self.id == 0 {
             return false;
         }
-        let (origin, fields) = match &self.ask {
+        let (origin, fields, shown) = match &self.ask {
             Ask::Cancel => return true,
             Ask::Notice { reason } => {
                 return matches!(reason.as_str(), "noFields" | "filledFields" | "blockedPage");
@@ -70,26 +73,31 @@ impl Request {
                 fields,
                 gesture,
                 place: _,
+                shown,
             } => {
                 if !matches!(gesture.as_str(), "login" | "change" | "guess")
                     || (gesture == "guess" && fields != &["username"])
                 {
                     return false;
                 }
-                (origin, fields)
+                (origin, fields, shown)
             }
             Ask::Continue {
                 origin,
                 fields,
                 ticket,
+                shown,
             } => {
                 if ticket.is_empty() || ticket.len() > 256 {
                     return false;
                 }
-                (origin, fields)
+                (origin, fields, shown)
             }
         };
-        (1..=512).contains(&origin.len())
+        shown
+            .as_ref()
+            .is_none_or(|user| (1..=1024).contains(&user.len()))
+            && (1..=512).contains(&origin.len())
             && (1..=3).contains(&fields.len())
             && fields.iter().enumerate().all(|(i, field)| {
                 matches!(field.as_str(), "username" | "password" | "oneTimeCode")

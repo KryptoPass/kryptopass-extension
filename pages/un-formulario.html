@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Un formulario, varias vistas</title>
+<link rel="stylesheet" href="style.css">
+<form method="dialog"><h1>Iniciar sesión</h1><div id="view"></div></form>
+<script>
+// Like Microsoft: one form whose content changes. The password step hides the
+// user in a field, and a screen without fields may come in between.
+// `?intermedia` adds that screen.
+const form = document.querySelector('form');
+const view = document.querySelector('#view');
+let user = '';
+const steps = {
+  user: `<label>Correo, teléfono o Skype<input name="loginfmt" type="email" autocomplete="username webauthn"></label><input name="passwd" type="password" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;width:1px;height:1px"><button>Siguiente</button>`,
+  app: `<p>Aprueba la solicitud en tu aplicación.</p><button>Usar mi contraseña</button>`,
+  password: `<p id="displayName"></p><input name="loginfmt" type="hidden"><label>Escribir contraseña<input name="passwd" type="password" autocomplete="current-password"></label><button>Iniciar sesión</button>`,
+  stay: `<p>¿Mantener la sesión iniciada?</p><button>Sí</button>`,
+};
+let step = 'user';
+function show(name) {
+  step = name;
+  view.innerHTML = steps[name];
+  const hidden = view.querySelector('input[type="hidden"]');
+  if (hidden) hidden.value = view.querySelector('#displayName').textContent = user;
+  view.querySelector('input:not([type="hidden"])')?.focus();
+}
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (step === 'user') {
+    user = view.querySelector('input').value;
+    show(location.search === '?intermedia' ? 'app' : 'password');
+  } else show(step === 'app' ? 'password' : 'stay');
+});
+show('user');
+</script>
+<p><a href="index.html">Todas las pruebas</a></p>
+</html>

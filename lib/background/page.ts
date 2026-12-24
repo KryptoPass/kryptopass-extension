@@ -73,12 +73,14 @@ export async function scan(address: Address, manual = false): Promise<Page> {
   }
 }
 
-/** `undefined` if the fields changed. */
-export async function prepare(page: Page, refs: number[]): Promise<{ area: Area | null } | undefined> {
+type Ready = { area: Area | null; shown: string | null };
+
+/** `undefined` if the fields changed. `shown` asks for the user on the page. */
+export async function prepare(page: Page, refs: number[], shown = false): Promise<Ready | undefined> {
   const { capture } = page.snapshot;
-  const reply = readPageReply(await send(page, { v: 1, type: 'prepare', capture, refs }));
+  const reply = readPageReply(await send(page, { v: 1, type: 'prepare', capture, refs, shown }));
   if (reply.ok && reply.message.type === 'prepared' && reply.message.capture === capture
-    && reply.message.ready) return { area: reply.message.area };
+    && reply.message.ready) return { area: reply.message.area, shown: reply.message.shown };
 }
 
 /** Where the fields are inside the browser's view, in screen pixels. The page

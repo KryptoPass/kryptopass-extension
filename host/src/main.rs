@@ -54,15 +54,17 @@ fn answer(vault: &Vault, Request { id, ask }: Request) {
             fields,
             gesture,
             place,
+            shown,
         } => vault
-            .start(&origin, &fields, &gesture, place.as_ref())
+            .start(&origin, &fields, &gesture, place.as_ref(), shown.as_deref())
             .map(Some),
         Ask::Continue {
             ticket,
             origin,
             fields,
+            shown,
         } => vault
-            .resume(&ticket, &origin, &fields)
+            .resume(&ticket, &origin, &fields, shown.as_deref())
             .map(|values| Some((ticket, values))),
         Ask::Notice { reason } => vault.notice(&reason).map(|()| None),
         Ask::Cancel => vault.cancel().map(|()| None),

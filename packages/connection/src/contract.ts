@@ -4,10 +4,11 @@ export type Values = Partial<Record<Field, string>>;
 export type Place = Readonly<{
   x: number; y: number; width: number; height: number; viewWidth: number; viewHeight: number;
 }>;
+/** `shown` is the user the page already shows, if any. */
 export type Request =
-  | { type: 'start'; origin: string; fields: readonly Field[]; gesture: 'login' | 'change' | 'guess'; place: Place | null }
+  | { type: 'start'; origin: string; fields: readonly Field[]; gesture: 'login' | 'change' | 'guess'; place: Place | null; shown: string | null }
   | { type: 'cancel' }
-  | { type: 'continue'; origin: string; fields: readonly Field[]; ticket: string }
+  | { type: 'continue'; origin: string; fields: readonly Field[]; ticket: string; shown: string | null }
   | { type: 'notice'; reason: 'noFields' | 'filledFields' | 'blockedPage' };
 
 const failures = ['cancelled', 'noAccounts', 'expired', 'denied', 'unavailable', 'invalid'] as const;

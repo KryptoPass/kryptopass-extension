@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Sin formulario</title>
+<link rel="stylesheet" href="style.css">
+<main>
+<h1 id="title">Accede a tu cuenta</h1>
+<p id="who" hidden><button type="button"></button></p>
+<section id="first"><div><label>Correo o teléfono<input name="identifier" autocomplete="username webauthn" autofocus></label><input name="hiddenPassword" type="password" aria-hidden="true" tabindex="-1" style="position:absolute;opacity:0;width:1px;height:1px"><button type="button">¿Olvidaste el correo?</button></div></section>
+<section id="second" hidden><div><label>Ingresa tu contraseña<input name="Passwd" type="password" autocomplete="current-password"></label><button type="button">¿Olvidaste la contraseña?</button></div></section>
+<button id="next" type="button">Siguiente</button> <button type="button">Crear cuenta</button>
+</main>
+<footer>Ayuda: <a href="mailto:ayuda@example.org">ayuda@example.org</a></footer>
+<script>
+// Like Google: no form, and the chosen user is a text far from the password.
+// `?muestra=` starts on the second step with that user.
+function second(user) {
+  document.querySelector('#title').textContent = 'Te damos la bienvenida';
+  document.querySelector('#who button').textContent = user;
+  document.querySelector('#who').hidden = false;
+  document.querySelector('#first').remove();
+  document.querySelector('#second').hidden = false;
+  document.querySelector('#second input').focus();
+}
+document.querySelector('#next').addEventListener('click', () => {
+  const first = document.querySelector('#first input');
+  if (first) second(first.value);
+  else location.href = 'codigo.html';
+});
+const shown = new URLSearchParams(location.search).get('muestra');
+if (shown) second(shown);
+</script>
+<p><a href="index.html">Todas las pruebas</a></p>
+</html>

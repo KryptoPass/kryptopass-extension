@@ -7,7 +7,7 @@ use std::os::fd::OwnedFd;
 
 use serde_json::value::RawValue;
 use zbus::blocking::Connection;
-use zbus::zvariant::{DynamicType, OwnedFd as BusFd};
+use zbus::zvariant::{DynamicType, OwnedFd as BusFd, Value};
 use zeroize::Zeroizing;
 
 use crate::messages::{Failure, Place};
@@ -44,20 +44,23 @@ impl Vault {
         fields: &[String],
         gesture: &str,
         place: Option<&Place>,
+        shown: Option<&str>,
     ) -> Result<(String, Values), Failure> {
-        let place: HashMap<&str, f64> = place
-            .map(|place| {
-                HashMap::from([
-                    ("x", place.x),
-                    ("y", place.y),
-                    ("width", place.width),
-                    ("height", place.height),
-                    ("viewWidth", place.view_width),
-                    ("viewHeight", place.view_height),
-                ])
-            })
-            .unwrap_or_default();
-        let reply = self.call("Start", &(origin, fields, gesture, place))?;
+        let mut hints: HashMap<&str, Value> = HashMap::new();
+        if let Some(place) = place {
+            hints.extend([
+                ("x", place.x.into()),
+                ("y", place.y.into()),
+                ("width", place.width.into()),
+                ("height", place.height.into()),
+                ("viewWidth", place.view_width.into()),
+                ("viewHeight", place.view_height.into()),
+            ]);
+        }
+        if let Some(user) = shown {
+            hints.insert("user", user.into());
+        }
+        let reply = self.call("Start", &(origin, fields, gesture, hints))?;
         let (ticket, values): (String, BusFd) = reply
             .body()
             .deserialize()
@@ -65,8 +68,17 @@ impl Vault {
         Ok((ticket, read(values)?))
     }
 
-    pub fn resume(&self, ticket: &str, origin: &str, fields: &[String]) -> Result<Values, Failure> {
-        let reply = self.call("Continue", &(ticket, origin, fields))?;
+    pub fn resume(
+        &self,
+        ticket: &str,
+        origin: &str,
+        fields: &[String],
+        shown: Option<&str>,
+    ) -> Result<Values, Failure> {
+        let reply = self.call(
+            "Continue",
+            &(ticket, origin, fields, shown.unwrap_or_default()),
+        )?;
         let values: BusFd = reply
             .body()
             .deserialize()
