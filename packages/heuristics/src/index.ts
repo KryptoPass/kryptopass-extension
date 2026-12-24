@@ -1,28 +1,15 @@
 import { limits, type Field, type Group, type HeuristicsInput } from '@kryptopass/page-messages';
 import type { Intent, Reason, Role, Target, Verdict } from './verdict';
+import {
+  aside, change, code, codeWord, confirmation, email, forgot, login, loginButton, loginOnly, newsletter,
+  newPassword, notAccount, notCode, otpLabel, phone, profile, recover, replaces, signup, user, words,
+} from './words';
 export type { Intent, Reason, Role, Target, Verdict } from './verdict';
 
-const signup = /\b(sign ?up|register|registration|create (a |an |my |your |new |free )*account|crear? (una |tu |mi |nueva |gratis )*cuenta|registr\w*|alta|join|get started|unete|comenzar)\b/;
-const change = /\b(change password|cambiar (la )?contrasena|actualizar contrasena)\b/;
-const recover = /\b(forgot|reset|recover\w*|recuper\w*|olvid\w*|restablec\w*)\b/;
-const newsletter = /\b(newsletter|subscribe\w*|boletin|suscri\w*)\b/;
-const login = /\b(sign ?in|log ?in|sign on|log on|iniciar? sesion|acceder|accede a tu cuenta|entrar)\b/;
-const profile = /\b(first ?name|last ?name|full ?name|date of birth|birth ?date|nombre completo|apellido\w*|fecha de nacimiento|nome completo|data de nascimento)\b/;
-const newPassword = /\b(new|confirm|repeat|retype|nueva|confirmar|repetir|repit\w*) ?(password|pass|contrasena|clave)\b/;
-const code = /\b(verification code|codigo de (acceso|verificacion|seguridad))\b/;
-const otpLabel = /\b(otp|totp|2fa|mfa|one time code)\b/;
-const user = /\b((user|login)( ?(name|id))?|usuario|cuenta)\b/;
-const email = /\b(e ?mail|correo)\b/;
-
-function words(...parts: string[]): string {
-  return parts.join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').normalize('NFD')
-    .replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
-}
-
 function signIn(text: string): boolean {
-  const label = words(text).trim();
+  const label = words(text);
   // "Accede" alone is a sign-in action, but "Accede a promociones" is not.
-  return label === 'accede' || login.test(label);
+  return loginOnly.test(label) || login.test(label);
 }
 
 function signals(field: Field) {
@@ -30,10 +17,10 @@ function signals(field: Field) {
   const tokens = field.autocomplete;
   const secret = field.type === 'password';
   const fresh = tokens.includes('new-password') || newPassword.test(label)
-    || (secret && /\b(new|repeat|confirm|nueva|repetir|repit\w*)\b/.test(label));
+    || (secret && confirmation.test(label));
   const strongCode = tokens.includes('one-time-code') || otpLabel.test(label);
   const otp = strongCode || code.test(label)
-    || (/\b(code|codigo)\b/.test(label) && field.inputMode === 'numeric'
+    || (codeWord.test(label) && field.inputMode === 'numeric'
       && field.maxLength !== null && field.maxLength >= 4 && field.maxLength <= 8);
   const username = tokens.includes('username') || user.test(label);
   const mail = field.type === 'email' || tokens.includes('email') || email.test(label);
@@ -57,11 +44,11 @@ function splitCode(group: Group, cells: ReturnType<typeof signals>[]): Verdict {
   const explicit = cells.some((s) => s.field.autocomplete.includes('one-time-code'));
   const [first, ...rest] = cells;
   if (!first || cells.length < 4 || cells.length > limits.codeCells || cells.length !== group.fields.length
-    || /\b(captcha|pin|cvv|cvc)\b/.test(heading)
+    || notCode.test(heading)
     || !(explicit || code.test(heading) || otpLabel.test(heading) || cells.some((s) => s.role === 'oneTimeCode'))
     || !cells.every(({ field, role, label }) =>
       field.maxLength === 1 && (field.type === 'text' || field.type === 'tel')
-      && (role === null || role === 'oneTimeCode') && !/\b(captcha|pin|cvv|cvc)\b/.test(label)
+      && (role === null || role === 'oneTimeCode') && !notCode.test(label)
       && field.autocomplete.every((token) => token === 'one-time-code' || token === 'off')
       && (explicit || field.inputMode === 'numeric' || field.type === 'tel'))) {
     return abstain(id, 'ambiguousField');
@@ -85,7 +72,7 @@ function interpret(group: Group, manual: boolean): Verdict {
   const proven = loginContext || fields.some((s) => s.field.autocomplete.includes('current-password'));
   // A help link can be nested inside the label of a credential.
   const labels = fields.map(({ label, role }) => proven && password && (role === 'username' || role === 'password')
-    ? label.replace(/\b(forgot|olvid\w*)\b/g, '') : label);
+    ? label.replace(forgot, '') : label);
   // Registration and recovery also use autocomplete=username. Only ignore
   // secondary actions when there is independent evidence of a sign-in.
   // "Sign in or create account": with just a username to give, the site itself
@@ -113,7 +100,7 @@ function interpret(group: Group, manual: boolean): Verdict {
   const inferred = visible.length === 2 && identifier?.field.type === 'text'
     && !identifier.role && secret?.role === 'password'
     && identifier.field.autocomplete.every((token) => token === 'off')
-    && (proven || group.actions.some((action) => /^(sign in|log in|login|entrar)$/.test(words(action).trim())));
+    && (proven || group.actions.some((action) => loginButton.test(words(action))));
   if (inferred) identifier.role = 'username';
   // Beside a password, "verification code" often means an image CAPTCHA.
   if (password) {
@@ -183,12 +170,6 @@ export function classify(input: HeuristicsInput, manual: boolean): Verdict {
   return winner ? { ...winner, reasons: [...winner.reasons, 'focusTieBreak'] }
     : abstain(null, 'ambiguousGroup');
 }
-
-// A password that opens no account, or one typed to be replaced.
-const notAccount = /\b(pin|cvv|cvc|captcha|social security|ssn|licen[cs]e|passport)\b/;
-const replaces = /\b(update|change|cambiar|actualizar) .*\b(password|contrasena|clave|profile|perfil|account|cuenta)\b/;
-const aside = /\b(show|hide|toggle|mostrar|ocultar|ver|cancel\w*|back|clear|google|facebook|apple|microsoft|github|resend|reenviar)\b/;
-const phone = /\b(phone|mobile|telefono|movil|celular)\b/;
 
 /** What to offer to save of a form the user has just sent. It hands nothing
  * over and the user has the last word, so it asks for far less evidence than

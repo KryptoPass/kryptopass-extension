@@ -1,0 +1,65 @@
+{
+  "en": {
+    "login": ["sign in", "log in", "sign on", "log on"],
+    "loginButton": ["sign in", "log in", "login"],
+    "signup": ["sign up", "register", "registration", "join", "get started"],
+    "createAccount": ["create account"],
+    "accountModifier": ["a", "an", "my", "your", "new", "free"],
+    "change": ["change password"],
+    "modify": ["change", "update"],
+    "account": ["password", "profile", "account"],
+    "forgot": ["forgot"],
+    "recovery": ["reset", "recover", "recovery", "recovering"],
+    "newsletter": ["newsletter", "subscribe", "subscribed", "subscriber"],
+    "profile": ["first name", "last name", "full name", "date of birth", "birth date"],
+    "newPassword": ["new password", "confirm password", "repeat password", "retype password", "new pass", "confirm pass", "repeat pass", "retype pass"],
+    "confirmation": ["new", "repeat", "confirm"],
+    "verification": ["verification code"],
+    "code": ["code"],
+    "otp": ["one time code"],
+    "user": ["user", "user name", "user id", "login", "login name", "login id"],
+    "email": ["e-mail"],
+    "phone": ["phone", "mobile"],
+    "identification": ["social security", "SSN", "license", "licence", "passport"],
+    "secondary": ["show", "hide", "toggle", "cancel", "cancelled", "canceled", "back", "clear", "resend"]
+  },
+  "es": {
+    "login": ["iniciar sesión", "inicia sesión", "acceder", "accede a tu cuenta", "entrar"],
+    "loginOnly": ["accede"],
+    "loginButton": ["entrar"],
+    "signup": ["registro", "registrar", "registrarse", "regístrate", "registrarme", "registrar cuenta", "alta", "únete", "comenzar"],
+    "createAccount": ["crear cuenta", "crea cuenta"],
+    "accountModifier": ["una", "tu", "mi", "nueva", "gratis"],
+    "change": ["cambiar contraseña", "cambiar la contraseña", "actualizar contraseña"],
+    "modify": ["cambiar", "actualizar"],
+    "account": ["contraseña", "clave", "perfil", "cuenta"],
+    "forgot": ["olvidé", "olvidó", "olvidado", "olvidada", "olvidaste", "olvidasteis", "olvidar", "olvido"],
+    "recovery": ["recuperar", "recupera", "recuperación", "restablecer", "restablece", "restablecimiento"],
+    "newsletter": ["boletín", "suscripción", "suscribir", "suscribirse", "suscríbete", "suscribirme", "suscrito"],
+    "profile": ["nombre completo", "apellido", "apellidos", "fecha de nacimiento"],
+    "newPassword": ["nueva contraseña", "nueva clave", "confirmar contraseña", "confirmar clave", "repetir contraseña", "repetir clave", "repite contraseña", "repite clave"],
+    "confirmation": ["nueva", "repetir", "repite", "repita", "repítela"],
+    "verification": ["código de acceso", "código de verificación", "código de seguridad"],
+    "code": ["código"],
+    "user": ["usuario", "cuenta"],
+    "email": ["correo"],
+    "phone": ["teléfono", "móvil", "celular"],
+    "secondary": ["mostrar", "ocultar", "ver", "cancelar", "cancela", "reenviar"]
+  },
+  "pt": {
+    "profile": ["nome completo", "data de nascimento"],
+    "recovery": ["recuperar", "recuperação"]
+  },
+  "it": {
+    "signup": ["registrati", "registrazione"],
+    "secondary": ["cancella"]
+  },
+  "sv": {
+    "signup": ["registrera"]
+  },
+  "und": {
+    "otp": ["OTP", "TOTP", "2FA", "MFA"],
+    "notCode": ["CAPTCHA", "PIN", "CVV", "CVC"],
+    "secondary": ["Google", "Facebook", "Apple", "Microsoft", "GitHub", "github"]
+  }
+}
