@@ -129,6 +129,9 @@ export function blocks(doc: Document, roots: readonly ShadowRoot[], submitted = 
     total += controls.length;
     if (total > 12000) return null;
     for (const node of controls) {
+      // A reset button clears the form; its label can describe a different
+      // action, such as creating an account instead of signing in.
+      if ((node instanceof HTMLButtonElement || node instanceof HTMLInputElement) && node.type === 'reset') continue;
       if (node instanceof HTMLInputElement && isFieldType(node.type)) {
         inputs.push({ node, type: node.type });
       } else if (Element.prototype.matches.call(node, button)) buttons.push(node);
