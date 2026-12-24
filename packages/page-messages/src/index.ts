@@ -48,9 +48,11 @@ export type PageMessage = Snapshot | Readonly<{ v: 1; type: 'changed'; step: num
 export type Area = readonly [number, number, number, number];
 /** Whom to read: the user typed in a field, the one the page shows, or none. */
 export type Who = number | 'page' | null;
+/** null: nobody shown; false: conflicting identities, never use a default. */
+export type Shown = string | null | false;
 export type Write = Readonly<{ ref: number; value: string }>;
 export type PageReply =
-  | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean; area: Area | null; shown: string | null }>
+  | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean; area: Area | null; shown: Shown }>
   | Readonly<{ v: 1; type: 'filled'; capture: number; refs: readonly number[] }>;
 export type Command =
   | Readonly<{ v: 1; type: 'scan'; manual: boolean }>
@@ -139,11 +141,28 @@ function isUser(x: unknown): x is string {
   return typeof x === 'string' && x.length > 0 && x.length <= 254 && !/\p{Cc}/u.test(x);
 }
 
+export type Submission = Readonly<{ username: string; password: string }>;
+export type SaveMessage =
+  | ({ v: 1; type: 'submitted'; attempt: string } & Submission)
+  | { v: 1; type: 'arrived' | 'gone' | 'returned'; attempt: string };
+
+export function readSaveMessage(x: unknown): SaveMessage | undefined {
+  if (!record(x) || x.v !== 1 || typeof x.attempt !== 'string' || !/^[a-f0-9-]{36}$/.test(x.attempt)) return;
+  const { attempt } = x;
+  if (x.type === 'submitted' && keys(x, ['v', 'type', 'attempt', 'username', 'password'])
+    && isUser(x.username) && x.username.trim() && typeof x.password === 'string'
+    && x.password.length > 0 && x.password.length <= 4096) {
+    return { v: 1, type: 'submitted', attempt, username: x.username, password: x.password };
+  }
+  if ((x.type === 'arrived' || x.type === 'gone' || x.type === 'returned')
+    && keys(x, ['v', 'type', 'attempt'])) return { v: 1, type: x.type, attempt };
+}
+
 export function readPageReply(x: unknown): Result<PageReply> {
   if (!record(x) || x.v !== 1 || !integer(x.capture)) return invalid;
   if (x.type === 'prepared' && keys(x, ['v', 'type', 'capture', 'ready', 'area', 'shown'])
     && typeof x.ready === 'boolean' && (x.area === null || isArea(x.area))
-    && (x.shown === null || isUser(x.shown))) {
+    && (x.shown === null || x.shown === false || isUser(x.shown))) {
     const { capture, ready, area, shown } = x;
     return { ok: true, message: { v: 1, type: 'prepared', capture, ready, area, shown } };
   }

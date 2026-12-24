@@ -179,3 +179,35 @@ export function classify(input: HeuristicsInput, manual: boolean): Verdict {
   return winner ? { ...winner, reasons: [...winner.reasons, 'focusTieBreak'] }
     : abstain(null, 'ambiguousGroup');
 }
+
+/** Saving never relaxes the rules for filling. Require positive evidence of
+ * sign-in or registration, and never guess which of two identities to save. */
+export function accountFields(group: Group, action: string) {
+  if (group.truncated) return;
+  const fields = group.fields.map(signals);
+  const users = fields.filter(({ role, field }) => role === 'username' && field.visible);
+  const passwords = fields.filter(({ role }) => role === 'password');
+  const user = users[0];
+  const secret = passwords[0];
+  if (users.length !== 1 || !user || !secret || passwords.length > 2
+    || !['text', 'email', 'tel'].includes(user.field.type)
+    || fields.some((s) => s.conflict || s.role === 'oneTimeCode' || (s.fresh && s.role !== 'password'))
+    || [user, ...passwords].some(({ field }) => !field.visible || !field.editable || field.empty)) return;
+
+  const purpose = words(group.heading, action, ...fields.map((s) => s.label));
+  const button = words(action).trim();
+  if (button && !signIn(button) && !signup.test(button)
+    && !/^(submit|continue|next|send|enviar|continuar|siguiente|aceptar)$/.test(button)) return;
+  if (recover.test(purpose) || change.test(purpose) || newsletter.test(purpose)
+    || /\b(update|change|cambiar|actualizar|old|anterior|antigua|pin|cvv|cvc|captcha)\b/.test(purpose)) return;
+  const register = signup.test(words(group.heading, action));
+  const login = signIn(group.heading) || signIn(action);
+  const current = passwords.some((s) => s.field.autocomplete.includes('current-password'));
+  if (register) {
+    if (login || current || /\b(current|actual)\b/.test(purpose)) return;
+    const confirm = passwords[1];
+    if (confirm && !confirm.fresh && !/\b(confirm\w*|repeat|retype|repet\w*|repit\w*)\b/.test(confirm.label)) return;
+  } else if ((!login && !current) || passwords.length !== 1 || secret.fresh
+    || interpret({ ...group, submit: action }, true).intent !== 'login') return;
+  return { username: user.field.ref, password: secret.field.ref, confirm: passwords[1]?.field.ref };
+}

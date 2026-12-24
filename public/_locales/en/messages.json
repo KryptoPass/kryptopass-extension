@@ -3,7 +3,7 @@
     "message": "KryptoPass"
   },
   "description": {
-    "message": "Fills logins with KryptoPass. Leaves the page alone until you ask."
+    "message": "Fills logins on request and offers to save accounts when you sign in or register."
   },
   "fill": {
     "message": "Fill with KryptoPass"

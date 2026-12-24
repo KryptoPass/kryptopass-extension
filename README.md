@@ -1,7 +1,8 @@
 # KryptoPass para el navegador
 
-**Prototipo.** Rellena accesos con un gesto y sigue el login hasta el código.
-Necesita una versión de KryptoPass Desktop que ofrezca `org.kryptopass.Vault.Fill`.
+**Prototipo.** Rellena accesos con un gesto y ofrece guardar cuentas al entrar
+o registrarte. Necesita KryptoPass Desktop con `org.kryptopass.Vault.Fill` y
+`org.kryptopass.Vault.Save`.
 KryptoPass busca y elige la cuenta contigo. La extensión no recibe la lista.
 
 ## Probarlo en Brave
@@ -20,6 +21,9 @@ just pages          # páginas de prueba
    `.output/chrome-mv3` con «Cargar descomprimida».
 2. Abre <http://una.localhost:8722> o <http://varias.localhost:8722>.
 3. Pulsa `Alt+K`, el botón de la barra o el clic derecho en un campo.
+4. Para probar el guardado, escribe datos inventados en
+   <http://localhost:8722/login.html> o <http://localhost:8722/registro.html>
+   y envía el formulario. Las páginas de prueba avanzan sin enviar los valores.
 
 Puedes indicar el navegador y el directorio de binarios con
 `just install-host BraveSoftware/Brave-Browser /ruta/al/bin`.
@@ -41,15 +45,23 @@ El atajo se cambia en `brave://extensions/shortcuts`.
 | `host/` | Traduce entre Native Messaging y D-Bus |
 | `pages/` | Páginas de prueba |
 
-- Sin permiso para leer sitios: solo `activeTab`, la pestaña del gesto.
+- El relleno comienza con un gesto en la pestaña activa. El aviso de guardado
+  está activo de fábrica en HTTPS y en `http://localhost`, solo en el marco
+  principal y fuera de la navegación privada.
+- Al enviar un acceso o registro tras editar la contraseña, la extensión conserva
+  el usuario y la contraseña en memoria. Si el formulario sigue visible en el
+  mismo documento tras 15 segundos, los descarta. Si la página avanza, espera
+  400 ms antes de ofrecer el guardado en KryptoPass para el origen inicial.
+  Si el acceso reaparece en la misma pestaña y origen, se cancela o retira el
+  aviso. Cerrar la pestaña después de avanzar conserva la oferta.
 - Sigue el login dos minutos, en la misma pestaña y el mismo origen, y entrega
   cada dato una vez.
 - En un acceso claro, KryptoPass puede reutilizar la última cuenta autorizada
   para el origen exacto. Repite el gesto sobre lo recién rellenado para elegir
-  otra. Solo se sustituyen los campos que la extensión rellenó y siguen intactos.
+  otra. Si la página muestra varios usuarios, el gesto abre el selector.
 - Si solo reconoce un posible usuario con foco, siempre pregunta. Tras elegir,
   espera un paso claro. Una segunda oferta de usuario termina la sesión.
-- No envía el formulario. Se abstiene ante señales de registro, recuperación
+- No envía el formulario. El relleno se abstiene ante señales de registro, recuperación
   o cambio de contraseña. Una abstención durante un acceso conserva el plazo.
 - Un código numérico puede ocupar de cuatro a ocho casillas individuales
   vacías del mismo grupo. Deben indicar que es un código de verificación y
