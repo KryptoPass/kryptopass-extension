@@ -2,22 +2,50 @@
 <html lang="es">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Pruebas</title>
-<link rel="stylesheet" href="style.css">
-<script src="next.js"></script>
-<h1>Pruebas</h1>
-<ul>
-<li><a href="login.html">Login normal</a></li>
-<li><a href="pasos.html">Dos pasos, en la misma página</a></li>
-<li><a href="paginas.html">Dos pasos, en páginas distintas</a></li>
-<li><a href="acceso.html">Acceso con «Crear cuenta» y «¿Olvidaste el correo?»</a></li>
-<li><a href="casillas.html">Código de verificación en seis casillas</a></li>
-<li><a href="componente.html">Dos pasos dentro de un componente con shadow DOM abierto</a></li>
-<li><a href="sin-formulario.html">Dos pasos sin formulario; el usuario elegido es un texto aparte</a> (<a href="sin-formulario.html?muestra=pruebas@example.org">empezar en la contraseña</a>)</li>
-<li><a href="un-formulario.html">Un formulario que cambia de vista, con el usuario en un campo oculto</a> (<a href="un-formulario.html?intermedia">con pantalla intermedia</a>)</li>
-<li><a href="registro.html">Registro (no debe rellenar)</a></li>
-<li><a href="boletin.html">Buscador y boletín (no debe rellenar)</a></li>
-</ul>
-<p>Sitios: <a href="http://una.localhost:8722">una cuenta</a> · <a href="http://varias.localhost:8722">varias</a> · <a href="http://nada.localhost:8722">ninguna</a></p>
-<p><a href="index.html">Todas las pruebas</a></p>
+<title>Pruebas de KryptoPass</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+body { max-width: 46rem; margin-block: 2rem; }
+h2 { margin: 1.5rem 0 .25rem; font-size: 1.1rem; }
+dl { display: grid; grid-template-columns: minmax(12rem, 1fr) 2fr; margin: 0; }
+dt, dd { margin: 0; padding: .4rem 0; border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+@media (max-width: 34rem) { dl { grid-template-columns: 1fr; } dd { border: 0; padding-top: 0; } }
+</style>
+<h1>Pruebas de KryptoPass</h1>
+<p>Abre cada una, pulsa <kbd>Alt+K</kbd> y compara. Con datos inventados: nada sale de la página.</p>
+<h2>Prepara dos cuentas</h2>
+<dl>
+<dt><a href="/login.html">Guardar una cuenta</a></dt><dd>Escribe a mano <code>ana@example.org</code> y una contraseña inventada, y entra. KryptoPass ofrece <b>guardarla</b>.</dd>
+<dt><a href="/login.html">Guardar otra</a></dt><dd>Lo mismo con <code>beto@example.org</code>.</dd>
+</dl>
+<h2>Rellena</h2>
+<dl>
+<dt><a href="/login.html">Acceso normal</a></dt><dd>La primera vez, el panel para elegir. Después, <b>directo</b> con la última cuenta.</dd>
+<dt><a href="/login.html">Cambiar de cuenta</a></dt><dd><kbd>Alt+K</kbd> dos veces: la segunda abre el panel.</dd>
+<dt><a href="/un-formulario.html">Usuario y luego contraseña</a></dt><dd>Rellena el usuario; al pulsar «Siguiente», la contraseña <b>entra sola</b>.</dd>
+<dt><a href="/paginas.html">Dos páginas distintas</a></dt><dd>Lo mismo, aunque la página cambie.</dd>
+<dt><a href="/sin-formulario.html">Como Google</a></dt><dd>Lo mismo.</dd>
+<dt><a href="/componente.html">Dentro de un componente</a></dt><dd>Lo mismo.</dd>
+</dl>
+<h2>Pregunta</h2>
+<dl>
+<dt><a href="/citas.html">No está claro que sea un acceso</a></dt><dd>Siempre el panel. <kbd>Esc</kbd> no escribe nada; <kbd>Enter</kbd> rellena.</dd>
+<dt><a href="/register/">Un registro que parece un acceso, como el de Dropbox</a></dt><dd>El panel, solo para el usuario. Nunca la contraseña.</dd>
+</dl>
+<h2>No rellena</h2>
+<dl>
+<dt><a href="/registro.html">Crear cuenta</a></dt><dd>Nada.</dd>
+<dt><a href="/recuperar.html">Recuperar la contraseña</a></dt><dd>Ninguna contraseña. Puede preguntar por el usuario.</dd>
+<dt><a href="/cambiar.html">Cambiar la contraseña</a></dt><dd>Nada.</dd>
+<dt><a href="/boletin.html">Buscador y boletín</a></dt><dd>Nada.</dd>
+<dt><a href="/marco.html">Dentro de un marco</a></dt><dd>Nada todavía.</dd>
+<dt><a href="http://nada.localhost:8722/login.html">Sitio sin cuentas</a></dt><dd>Avisa de que no hay cuentas.</dd>
+</dl>
+<h2>Código de verificación</h2>
+<p>La cuenta necesita un código en KryptoPass.</p>
+<dl>
+<dt><a href="/login.html">Un campo</a></dt><dd>Rellena y entra: el código <b>entra solo</b>.</dd>
+<dt><a href="/casillas.html">Seis casillas</a></dt><dd>Un dígito en cada una.</dd>
+</dl>
+<p>Más: <a href="/pasos.html">dos pasos en la misma página</a> · <a href="/acceso.html">con acciones secundarias</a> · <a href="/sin-formulario.html?muestra=pruebas@example.org">empezar en la contraseña</a> · <a href="/un-formulario.html?intermedia">con pantalla intermedia</a> · sitios <a href="http://una.localhost:8722">una.localhost</a> y <a href="http://varias.localhost:8722">varias.localhost</a></p>
 </html>
