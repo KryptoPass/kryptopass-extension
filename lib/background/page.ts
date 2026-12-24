@@ -1,7 +1,8 @@
 import { browser } from 'wxt/browser';
 import {
-  readCommand, readPageMessage, readPageReply, type Command, type Snapshot, type Write,
+  readCommand, readPageMessage, readPageReply, type Area, type Command, type Snapshot, type Write,
 } from '@kryptopass/page-messages';
+import type { Place } from '@kryptopass/connection';
 
 export type Address = { tabId: number; documentId: string };
 export type Page = Address & { origin: string; snapshot: Snapshot };
@@ -72,11 +73,22 @@ export async function scan(address: Address, manual = false): Promise<Page> {
   }
 }
 
-export async function prepare(page: Page, refs: number[]): Promise<boolean> {
+/** `undefined` if the fields changed. */
+export async function prepare(page: Page, refs: number[]): Promise<{ area: Area | null } | undefined> {
   const { capture } = page.snapshot;
   const reply = readPageReply(await send(page, { v: 1, type: 'prepare', capture, refs }));
-  return reply.ok && reply.message.type === 'prepared'
-    && reply.message.capture === capture && reply.message.ready;
+  if (reply.ok && reply.message.type === 'prepared' && reply.message.capture === capture
+    && reply.message.ready) return { area: reply.message.area };
+}
+
+/** Where the fields are inside the browser's view, in screen pixels. The page
+ * only gives the box: Brave falsifies the window size that pages can read. */
+export async function placeOf(tabId: number, area: Area | null): Promise<Place | null> {
+  if (!area) return null;
+  const [tab, zoom] = await Promise.all([browser.tabs.get(tabId), browser.tabs.getZoom(tabId)]);
+  if (!tab.width || !tab.height) return null;
+  const [x, y, width, height] = area.map((side) => side * zoom) as [number, number, number, number];
+  return { x, y, width, height, viewWidth: tab.width, viewHeight: tab.height };
 }
 
 export async function write(page: Page, writes: Write[], until: number): Promise<boolean> {

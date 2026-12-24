@@ -38,7 +38,8 @@ export class Agent {
           const { capture, refs } = command;
           const ready = this.parser.prepare(capture, refs);
           this.prepared = ready ? { capture, refs } : undefined;
-          respond({ v: 1, type: 'prepared', capture, ready } satisfies PageReply);
+          const area = ready ? this.parser.area(refs) : null;
+          respond({ v: 1, type: 'prepared', capture, ready, area } satisfies PageReply);
           return;
         }
         case 'fill': {

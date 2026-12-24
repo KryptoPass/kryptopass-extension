@@ -91,7 +91,9 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   }
 
   const fields = plan.targets.map(({ role }) => role);
-  if (!await pages.prepare(page, plan.targets.flatMap(({ refs }) => refs))) throw new Error('page changed');
+  const ready = await pages.prepare(page, plan.targets.flatMap(({ refs }) => refs));
+  if (!ready) throw new Error('page changed');
+  const place = previous ? null : await pages.placeOf(tabId, ready.area).catch(() => null);
   if (signal.aborted) return stop(page);
   // Remove the prior state while Continue is outstanding. If the worker dies
   // mid-request, it cannot retry fields whose delivery is unknown.
@@ -105,7 +107,7 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   }
   const reply = await ask(previous
     ? { type: 'continue', origin, ticket: previous.ticket, fields }
-    : { type: 'start', origin, fields, gesture: plan.gesture }, signal).finally(() => {
+    : { type: 'start', origin, fields, gesture: plan.gesture, place }, signal).finally(() => {
     if (pendingChoice?.signal === signal) pendingChoice = undefined;
   });
   const receivedAt = Date.now();

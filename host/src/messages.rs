@@ -29,6 +29,7 @@ pub enum Ask {
         origin: String,
         fields: Vec<String>,
         gesture: String,
+        place: Option<Place>,
     },
     Continue {
         ticket: String,
@@ -39,6 +40,19 @@ pub enum Ask {
         reason: String,
     },
     Cancel,
+}
+
+/// The fields inside the browser's view, in screen pixels: only a hint of where
+/// to show the choice, which KryptoPass checks.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Place {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub view_width: f64,
+    pub view_height: f64,
 }
 
 impl Request {
@@ -55,6 +69,7 @@ impl Request {
                 origin,
                 fields,
                 gesture,
+                place: _,
             } => {
                 if !matches!(gesture.as_str(), "login" | "change" | "guess")
                     || (gesture == "guess" && fields != &["username"])

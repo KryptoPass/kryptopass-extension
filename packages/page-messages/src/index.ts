@@ -43,9 +43,12 @@ export type Snapshot = Readonly<{
   input: HeuristicsInput;
 }>;
 export type PageMessage = Snapshot | Readonly<{ v: 1; type: 'changed'; step: number }>;
+/** Box around the fields, in CSS pixels of the viewport: left, top, width,
+ * height. Only a hint of where to show the choice. */
+export type Area = readonly [number, number, number, number];
 export type Write = Readonly<{ ref: number; value: string }>;
 export type PageReply =
-  | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean }>
+  | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean; area: Area | null }>
   | Readonly<{ v: 1; type: 'filled'; capture: number; refs: readonly number[] }>;
 export type Command =
   | Readonly<{ v: 1; type: 'scan'; manual: boolean }>
@@ -125,10 +128,16 @@ function validRefs(x: unknown, min = 1): x is number[] {
     && x.every(integer) && new Set(x).size === x.length;
 }
 
+function isArea(x: unknown): x is Area {
+  return Array.isArray(x) && x.length === 4
+    && x.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e6);
+}
+
 export function readPageReply(x: unknown): Result<PageReply> {
   if (!record(x) || x.v !== 1 || !integer(x.capture)) return invalid;
-  if (x.type === 'prepared' && keys(x, ['v', 'type', 'capture', 'ready']) && typeof x.ready === 'boolean') {
-    return { ok: true, message: { v: 1, type: 'prepared', capture: x.capture, ready: x.ready } };
+  if (x.type === 'prepared' && keys(x, ['v', 'type', 'capture', 'ready', 'area'])
+    && typeof x.ready === 'boolean' && (x.area === null || isArea(x.area))) {
+    return { ok: true, message: { v: 1, type: 'prepared', capture: x.capture, ready: x.ready, area: x.area } };
   }
   if (x.type === 'filled' && keys(x, ['v', 'type', 'capture', 'refs']) && validRefs(x.refs, 0)) {
     return { ok: true, message: { v: 1, type: 'filled', capture: x.capture, refs: x.refs } };

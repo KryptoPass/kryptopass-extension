@@ -53,7 +53,10 @@ fn answer(vault: &Vault, Request { id, ask }: Request) {
             origin,
             fields,
             gesture,
-        } => vault.start(&origin, &fields, &gesture).map(Some),
+            place,
+        } => vault
+            .start(&origin, &fields, &gesture, place.as_ref())
+            .map(Some),
         Ask::Continue {
             ticket,
             origin,

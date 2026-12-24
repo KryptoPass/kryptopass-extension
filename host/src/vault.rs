@@ -1,5 +1,6 @@
 //! Calls to `org.kryptopass.Vault.Fill`, KryptoPass's side of a login.
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::OwnedFd;
@@ -9,7 +10,7 @@ use zbus::blocking::Connection;
 use zbus::zvariant::{DynamicType, OwnedFd as BusFd};
 use zeroize::Zeroizing;
 
-use crate::messages::Failure;
+use crate::messages::{Failure, Place};
 
 const NAME: &str = "org.kryptopass.Vault";
 const PATH: &str = "/org/kryptopass/Vault";
@@ -42,8 +43,21 @@ impl Vault {
         origin: &str,
         fields: &[String],
         gesture: &str,
+        place: Option<&Place>,
     ) -> Result<(String, Values), Failure> {
-        let reply = self.call("Start", &(origin, fields, gesture))?;
+        let place: HashMap<&str, f64> = place
+            .map(|place| {
+                HashMap::from([
+                    ("x", place.x),
+                    ("y", place.y),
+                    ("width", place.width),
+                    ("height", place.height),
+                    ("viewWidth", place.view_width),
+                    ("viewHeight", place.view_height),
+                ])
+            })
+            .unwrap_or_default();
+        let reply = self.call("Start", &(origin, fields, gesture, place))?;
         let (ticket, values): (String, BusFd) = reply
             .body()
             .deserialize()

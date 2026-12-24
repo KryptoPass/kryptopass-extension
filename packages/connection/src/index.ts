@@ -1,5 +1,5 @@
 import { decode, messageId, type Reply, type Request } from './contract';
-export type { Field, Reply, Request, Values } from './contract';
+export type { Field, Place, Reply, Request, Values } from './contract';
 
 export const HOST = 'org.kryptopass.fill';
 export interface Port {

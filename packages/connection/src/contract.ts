@@ -1,7 +1,11 @@
 export type Field = 'username' | 'password' | 'oneTimeCode';
 export type Values = Partial<Record<Field, string>>;
+/** The fields inside the browser's view, in screen pixels. */
+export type Place = Readonly<{
+  x: number; y: number; width: number; height: number; viewWidth: number; viewHeight: number;
+}>;
 export type Request =
-  | { type: 'start'; origin: string; fields: readonly Field[]; gesture: 'login' | 'change' | 'guess' }
+  | { type: 'start'; origin: string; fields: readonly Field[]; gesture: 'login' | 'change' | 'guess'; place: Place | null }
   | { type: 'cancel' }
   | { type: 'continue'; origin: string; fields: readonly Field[]; ticket: string }
   | { type: 'notice'; reason: 'noFields' | 'filledFields' | 'blockedPage' };

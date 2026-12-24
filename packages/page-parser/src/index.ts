@@ -1,4 +1,4 @@
-import { limits, type Field, type Group, type Snapshot } from '@kryptopass/page-messages';
+import { limits, type Area, type Field, type Group, type Snapshot } from '@kryptopass/page-messages';
 import { acrossHosts, blocks, openRoots, visible, type Block } from './groups';
 
 type Binding = { node: HTMLInputElement; root: Element; field: Field; group: Group };
@@ -197,6 +197,19 @@ export class PageParser {
       if (description(now.group) !== description({ ...before.group, fields })) return null;
     } else if (!afterWrite && description(now.group) !== description(before.group)) return null;
     return now.node;
+  }
+
+  /** Box around the visible part of some fields. */
+  area(refs: readonly number[]): Area | null {
+    const boxes = refs.flatMap((ref) => {
+      const box = this.bindings.get(ref)?.node.getBoundingClientRect();
+      return box ? [box] : [];
+    });
+    const left = Math.max(0, Math.min(...boxes.map((box) => box.left)));
+    const top = Math.max(0, Math.min(...boxes.map((box) => box.top)));
+    const right = Math.min(window.innerWidth, Math.max(...boxes.map((box) => box.right)));
+    const bottom = Math.min(window.innerHeight, Math.max(...boxes.map((box) => box.bottom)));
+    return right > left && bottom > top ? [left, top, right - left, bottom - top] : null;
   }
 
   groupOf(ref: number): number {
