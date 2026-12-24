@@ -5,7 +5,7 @@ export type Role = 'username' | 'password' | 'oneTimeCode';
 export type Target<R extends Role = Role> = Readonly<{ refs: readonly [number, ...number[]]; role: R }>;
 export type Reason = 'autocomplete' | 'fieldLabel' | 'heading' | 'action'
   | 'fieldLayout' | 'focusTieBreak' | 'emailOnly' | 'newsletter'
-  | 'newPassword' | 'multiplePasswords' | 'conflictingSignals'
+  | 'newPassword' | 'multiplePasswords' | 'hiddenPassword' | 'conflictingSignals'
   | 'ambiguousGroup' | 'ambiguousField' | 'ineligibleField' | 'filledFields'
   | 'secondaryAction' | 'doubtfulDeclaration' | 'truncatedGroup' | 'incompleteScan' | 'insufficientEvidence';
 

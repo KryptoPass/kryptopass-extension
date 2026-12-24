@@ -139,7 +139,12 @@ function interpret(group: Group, manual: boolean): Verdict {
     }
     return abstain(id, 'newPassword', current ? 'passwordChange' : 'signup');
   }
-  if (fields.filter((s) => s.role === 'password').length > 1) return abstain(id, 'multiplePasswords');
+  const passwords = fields.filter((s) => s.role === 'password');
+  if (passwords.length > 1) {
+    if (passwords.filter(({ field }) => field.visible).length !== 1) return abstain(id, 'multiplePasswords');
+    // Chess.com keeps a hidden copy of the one it shows. Neither is new here.
+    if (!loginContext || !password?.explicit) return abstain(id, 'hiddenPassword');
+  }
   if (fields.some((s) => s.conflict)) return abstain(id, 'conflictingSignals');
   if (visible.some((s) => s.field.maxLength === 1)) return splitCode(group, visible);
 
