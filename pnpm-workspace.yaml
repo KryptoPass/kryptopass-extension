@@ -1,2 +1,9 @@
 packages:
   - packages/*
+# Build tools with known flaws that wxt has not updated yet. None of them ships
+# in the extension.
+overrides:
+  domutils@3: ^4.1.2
+  open@8: ^11.0.0
+allowBuilds:
+  protobufjs: false
