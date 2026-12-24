@@ -1,3 +1,4 @@
+import type { Shown } from '@kryptopass/page-messages';
 import { acrossHosts, visible } from './groups';
 
 const address = /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:]{2,}$/;
@@ -6,13 +7,13 @@ const region = 'form, [role="form"], dialog, [role="dialog"], main, [role="main"
 // Addresses to write to, not to sign in with.
 const aside = 'footer, nav, aside, a[href^="mailto:" i], [role="contentinfo"], script, style, noscript, template';
 
-/** Different spellings of one user count once; two users count as none. */
-function only(names: string[]): string | null {
+/** Never widen the search after finding more than one identity. */
+function only(names: string[]): Shown {
   const found = new Map(names.map((name) => [name.toLowerCase(), name]));
-  return found.size === 1 ? [...found.values()][0]! : null;
+  return found.size > 1 ? false : names[0] ?? null;
 }
 
-function inFields(root: Element, except: ReadonlySet<Element>): string | null {
+function inFields(root: Element, except: ReadonlySet<Element>): Shown {
   const names: string[] = [];
   for (const node of root.querySelectorAll('input')) {
     const name = node.value.trim();
@@ -28,11 +29,11 @@ function inFields(root: Element, except: ReadonlySet<Element>): string | null {
 }
 
 /** An address that is a whole text of its own, not part of a sentence. */
-function inText(root: Element): string | null {
+function inText(root: Element): Shown {
   const names: string[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(), visited = 0; node; node = walker.nextNode()) {
-    if (++visited > 4000) return null;
+    if (++visited > 4000) return false;
     const text = node.textContent?.trim() ?? '';
     if (text.length > 254 || !address.test(text)) continue;
     const parent = node.parentElement;
@@ -43,14 +44,14 @@ function inText(root: Element): string | null {
 
 /** The user the page says is signing in, when it already knows: a username
  * field that is filled or hidden, or else the only address shown nearby. */
-export function shownUser(root: Element, except: ReadonlySet<Element>): string | null {
+export function shownUser(root: Element, except: ReadonlySet<Element>): Shown {
   const first = root instanceof HTMLInputElement ? root.parentElement?.closest(region) : root;
   if (!first) return null;
   const field = inFields(first, except);
-  if (field) return field;
+  if (field !== null) return field;
   for (let area: Element | null | undefined = first; area; area = area.parentElement?.closest(region)) {
     const text = inText(area);
-    if (text) return text;
+    if (text !== null) return text;
   }
   return inText(document.body);
 }

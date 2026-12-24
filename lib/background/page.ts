@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import {
-  readCommand, readPageMessage, readPageReply, type Area, type Command, type Snapshot, type Who, type Write,
+  readCommand, readPageMessage, readPageReply, type Area, type Command, type Shown, type Snapshot, type Who, type Write,
 } from '@kryptopass/page-messages';
 import type { Place } from '@kryptopass/connection';
 
@@ -73,7 +73,7 @@ export async function scan(address: Address, manual = false): Promise<Page> {
   }
 }
 
-type Ready = { area: Area | null; shown: string | null };
+type Ready = { area: Area | null; shown: Shown };
 
 /** `undefined` if the fields changed. `who` says whose name to read. */
 export async function prepare(page: Page, refs: number[], who: Who = null): Promise<Ready | undefined> {

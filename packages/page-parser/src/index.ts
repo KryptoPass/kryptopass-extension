@@ -1,4 +1,4 @@
-import { limits, type Area, type Field, type Group, type Snapshot } from '@kryptopass/page-messages';
+import { limits, type Area, type Field, type Group, type Shown, type Snapshot } from '@kryptopass/page-messages';
 import { acrossHosts, blocks, openRoots, visible, type Block } from './groups';
 import { shownUser } from './shown';
 
@@ -220,7 +220,7 @@ export class PageParser {
   }
 
   /** The user the page shows around some fields, if it shows exactly one. */
-  shown(refs: readonly number[]): string | null {
+  shown(refs: readonly number[]): Shown {
     const targets = refs.flatMap((ref) => this.bindings.get(ref) ?? []);
     const root = targets[0]?.root;
     return root ? shownUser(root, new Set(targets.map(({ node }) => node))) : null;

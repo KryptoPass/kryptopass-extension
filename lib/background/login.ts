@@ -106,7 +106,10 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   if (!ready) throw new Error('page changed');
   // Text that is no username cannot choose an account, and it must not be lost
   // without asking.
-  const gesture = plan.gesture === 'login' && typed !== undefined && !ready.shown ? 'change' : plan.gesture;
+  if (previous && ready.shown === false) return stop(page);
+  const shown = ready.shown || null;
+  const uncertain = ready.shown === false || (typed !== undefined && !shown);
+  const gesture = plan.gesture === 'login' && uncertain ? 'change' : plan.gesture;
   const place = previous ? null : await pages.placeOf(tabId, ready.area).catch(() => null);
   if (signal.aborted) return stop(page);
   // Remove the prior state while Continue is outstanding. If the worker dies
@@ -120,8 +123,8 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
     pendingChoice = { page, signal };
   }
   const reply = await ask(previous
-    ? { type: 'continue', origin, ticket: previous.ticket, fields, shown: ready.shown }
-    : { type: 'start', origin, fields, gesture, place, shown: ready.shown }, signal).finally(() => {
+    ? { type: 'continue', origin, ticket: previous.ticket, fields, shown }
+    : { type: 'start', origin, fields, gesture, place, shown }, signal).finally(() => {
     if (pendingChoice?.signal === signal) pendingChoice = undefined;
   });
   const receivedAt = Date.now();
@@ -147,8 +150,11 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
     }
     return refs.map((ref, index) => ({ ref, value: value[index]! }));
   });
-  if (writes.length && !await pages.prepare(checked.page, writes.map(({ ref }) => ref))) {
-    throw new Error('page changed');
+  if (writes.length) {
+    const currentWho = typeof who === 'number'
+      ? checked.targets.find(({ role }) => role === 'username')!.refs[0] : who;
+    const current = await pages.prepare(checked.page, writes.map(({ ref }) => ref), currentWho);
+    if (!current || current.shown !== ready.shown) throw new Error('page changed');
   }
   if (signal.aborted || Date.now() >= session.until) return stop(page);
   if (!complete(session)) await storage.save(tabId, session);
