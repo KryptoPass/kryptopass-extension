@@ -1,6 +1,7 @@
 import { limits, type Area, type Field, type Group, type Shown, type Snapshot } from '@kryptopass/page-messages';
 import { acrossHosts, blocks, openRoots, visible, type Block } from './groups';
 import { shownUser } from './shown';
+export { visible } from './groups';
 
 type Binding = { node: HTMLInputElement; root: Element; field: Field; group: Group };
 type Reading = { input: Snapshot['input']; bindings: Map<number, Binding> };
@@ -65,6 +66,19 @@ function describe(block: Block, id: number, count: number, first: number): Group
     submit: submit ? caption(submit) : '',
     actions: block.actions.slice(0, limits.actions).map(caption), fields, truncated,
   };
+}
+
+/** Describe just the activated group, synchronously, before the site can
+ * replace the form. Keep its nodes local to this event. */
+export function submittedGroup(target: Element, button: Element | null) {
+  const tree = target.getRootNode();
+  const list = blocks(document, tree instanceof ShadowRoot ? [tree] : []);
+  const block = list?.find((item) => item.root === target
+    || item.inputs.some(({ node }) => node === target) || item.actions.includes(target));
+  if (!block || block.inputs.length > limits.fields || (button && !block.actions.includes(button))) return;
+  const group = describe(block, 1, block.inputs.length, 1);
+  const action = button ? group.actions[block.actions.indexOf(button)] : group.submit || group.actions[0];
+  return { group, action: action ?? '', node: (ref: number) => block.inputs[ref - 1]!.node };
 }
 
 function read(doc: Document, roots: readonly ShadowRoot[] | null, groupId: (node: Element) => number,

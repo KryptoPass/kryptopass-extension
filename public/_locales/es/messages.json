@@ -3,7 +3,7 @@
     "message": "KryptoPass"
   },
   "description": {
-    "message": "Rellena accesos con KryptoPass. No toca la página hasta que lo pides."
+    "message": "Rellena accesos cuando lo pidas y ofrece guardar cuentas al entrar o registrarte."
   },
   "fill": {
     "message": "Rellenar con KryptoPass"

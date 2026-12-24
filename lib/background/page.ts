@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import {
-  readCommand, readPageMessage, readPageReply, type Area, type Command, type Shown, type Snapshot, type Who, type Write,
+  readCommand, readPageMessage, readPageReply, readSaveMessage,
+  type Area, type Command, type SaveMessage, type Shown, type Snapshot, type Who, type Write,
 } from '@kryptopass/page-messages';
 import type { Place } from '@kryptopass/connection';
 
@@ -10,13 +11,18 @@ const pending = new Map<number, { documentId: string; page?: Page }>();
 const size = (text: string) => new TextEncoder().encode(text).length;
 
 /** Only the browser identifies the document and origin. Consume each scan once. */
-export function listen(changed: (address: Address, origin: string, step: number) => void): void {
+export function listen(changed: (address: Address, origin: string, step: number) => void,
+  saving: (address: Address, origin: string, message: SaveMessage) => number | undefined): void {
   browser.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
     const tabId = sender.tab?.id;
     const { documentId, origin } = sender;
     if (sender.id !== browser.runtime.id || sender.frameId !== 0 || tabId === undefined
       || (sender.documentLifecycle && sender.documentLifecycle !== 'active')
       || !documentId || !origin || !/^https?:\/\//.test(origin)) return;
+    if (sender.tab?.incognito === false) {
+      const save = readSaveMessage(raw);
+      if (save) return respond(saving({ tabId, documentId }, origin, save));
+    }
     const request = pending.get(tabId);
     const result = readPageMessage(raw, size);
     if (!result.ok) return respond(false);

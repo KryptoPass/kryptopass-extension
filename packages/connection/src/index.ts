@@ -1,4 +1,4 @@
-import { decode, messageId, type Reply, type Request } from './contract';
+import { decode, messageId, type Expected, type Reply, type Request } from './contract';
 export type { Field, Place, Reply, Request, Values } from './contract';
 
 export const HOST = 'org.kryptopass.fill';
@@ -9,7 +9,7 @@ export interface Port {
   disconnect(): void;
 }
 type Timer = (ms: number, callback: () => void) => () => void;
-type Pending = { request: Request; finish: (result: Reply) => void };
+type Pending = { request: Expected; finish: (result: Reply) => void };
 const unavailable = { type: 'error', error: 'unavailable' } as const;
 
 export class Connection {
@@ -65,7 +65,9 @@ export class Connection {
         signal.removeEventListener('abort', abort);
         resolve(result);
       };
-      this.pending.set(id, { request, finish });
+      // Only requests for values need their fields and ticket to decode the
+      // reply. Do not retain an offered password while waiting for the ack.
+      this.pending.set(id, { request: request.type === 'offer' ? { type: 'offer' } : request, finish });
       signal.addEventListener('abort', abort);
       try {
         port.postMessage({ id, ...request });

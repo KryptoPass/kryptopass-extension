@@ -8,6 +8,8 @@ export type Place = Readonly<{
 export type Request =
   | { type: 'start'; origin: string; fields: readonly Field[]; gesture: 'login' | 'change' | 'guess'; place: Place | null; shown: string | null }
   | { type: 'cancel' }
+  | { type: 'offer'; origin: string; username: string; password: string }
+  | { type: 'withdraw' }
   | { type: 'continue'; origin: string; fields: readonly Field[]; ticket: string; shown: string | null }
   | { type: 'notice'; reason: 'noFields' | 'filledFields' | 'blockedPage' };
 
@@ -26,15 +28,17 @@ export function messageId(x: unknown): number | undefined {
   }
 }
 
+export type Expected = Exclude<Request, { type: 'offer' }> | { type: 'offer' };
+
 /** The caller has already matched the id on the same port. */
-export function decode(request: Request, raw: unknown): Reply | undefined {
+export function decode(request: Expected, raw: unknown): Reply | undefined {
   if (!record(raw)) return;
   const count = Object.keys(raw).length;
   if (raw.type === 'error' && count === 3) {
     const error = failures.find((code) => code === raw.error);
     return error && { type: 'error', error };
   }
-  if (request.type === 'notice' || request.type === 'cancel') {
+  if (request.type !== 'start' && request.type !== 'continue') {
     if (raw.type === 'done' && count === 2) return { type: 'done' };
     return;
   }

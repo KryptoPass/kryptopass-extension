@@ -16,7 +16,7 @@ hostil   →    ojos y manos   →   decide cómo     →    traduce  →   deci
 | Zona | Puede | No puede |
 |---|---|---|
 | **Content script** | Leer la página, escribir valores, reconocer lo que escribió | Decidir, elegir cuenta, hablar con el host, persistir datos |
-| **Extensión** (service worker) | Interpretar, seguir el login, hablar con el host | Tocar la página, guardar secretos |
+| **Extensión** (service worker) | Interpretar, seguir el login, hablar con el host | Tocar la página, persistir secretos |
 | **Host** | Traducir mensajes a D-Bus | Decidir, guardar estado |
 | **KryptoPass** | Casar sitio y cuenta, preguntar, entregar | Fiarse de las zonas anteriores |
 
@@ -64,8 +64,9 @@ packages/heuristics/
 
 1. Un paquete de una zona no importa nada de la otra. Lo único común es
    `page-messages`, que solo tiene tipos y validación.
-2. El content script no contiene heurística ni reglas por sitio: describe los
-   campos con un número y la extensión responde «el 3 es la contraseña».
+2. Para rellenar, el agente describe los campos y el trabajador decide los destinos.
+   Para ofrecer guardar, el script de envío aplica las reglas de `heuristics`
+   localmente: debe descartar las dudas antes de que la página se descargue.
 3. La extensión valida cada mensaje de la página como entrada no fiable, con
    límites de tamaño y cantidad.
 4. El origen, la pestaña y el marco salen del navegador, nunca del mensaje.
@@ -104,3 +105,18 @@ declaradas por paquete y tipos distintos por zona (sin DOM en la extensión).
 
 `host/src/messages.rs` y `packages/connection/src/contract.ts` describen el
 contrato nativo a mano hasta generar los tipos desde Rust.
+
+## Guardado
+
+El script de envío no examina el documento al cargar ni observa mutaciones.
+Solo marca los campos de contraseña editados mediante eventos de confianza.
+Al enviar comprueba el grupo activado y la confirmación del registro, si existe.
+`submitted` lleva un identificador efímero y el par. El trabajador descarta
+mensajes privados o de submarcos y usa el origen que certifica el navegador.
+
+Se mantiene un único intento en memoria. Durante 15 segundos, `progress`
+pregunta al marco principal de esa pestaña si desapareció el campo o cambió
+el documento. Al avanzar, `offer` entrega el par al host local una sola vez.
+Solo se conserva la información para retirar la pregunta con `withdraw` si
+reaparece el acceso en ese origen, se cierra la pestaña o llega otro intento.
+El acuse `done` no revela si existe la cuenta ni qué decidió la persona.

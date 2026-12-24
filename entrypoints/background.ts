@@ -1,6 +1,7 @@
 import { begin, forget, navigating, resume } from '../lib/background/login';
 import { HostUnavailable } from '../lib/background/host';
 import { listen } from '../lib/background/page';
+import { progress, saving, tabClosed } from '../lib/background/save';
 
 const MENU = 'fill';
 
@@ -40,9 +41,13 @@ export default defineBackground(() => {
   const scheduled = new Map<number, ReturnType<typeof setTimeout>>();
   browser.tabs.onUpdated.addListener((tabId, change) => {
     if (change.status === 'loading') void navigating(tabId);
-    if (change.status === 'complete') void navigating(tabId).then(() => resume(tabId)).catch(report);
+    if (change.status === 'complete') {
+      progress(tabId);
+      void navigating(tabId).then(() => resume(tabId)).catch(report);
+    }
   });
   browser.tabs.onRemoved.addListener((tabId) => {
+    tabClosed(tabId);
     clearTimeout(scheduled.get(tabId));
     scheduled.delete(tabId);
     // Session storage can already be unavailable during browser shutdown.
@@ -54,5 +59,5 @@ export default defineBackground(() => {
     scheduled.set(tabId, setTimeout(() => {
       void resume(tabId, { ...address, origin, step }).catch(report).finally(() => scheduled.delete(tabId));
     }, 100));
-  });
+  }, saving);
 });
