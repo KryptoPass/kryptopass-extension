@@ -37,6 +37,18 @@ function owner(node: Element): Element | null {
   return node.closest(boundary);
 }
 
+/** The component that draws a button is outside of the form for the browser,
+ * even when the component itself is inside: <form><my-button>. */
+function buttonOwner(node: Element): Element | null {
+  for (;;) {
+    const root = owner(node);
+    if (root) return root;
+    const tree = Node.prototype.getRootNode.call(node);
+    if (!(tree instanceof ShadowRoot)) return null;
+    node = tree.host;
+  }
+}
+
 function source(root: Element): Group['source'] {
   if (root instanceof HTMLFormElement) return 'form';
   if (root.matches('[role="form"]')) return 'role-form';
@@ -166,7 +178,7 @@ export function blocks(doc: Document, roots: readonly ShadowRoot[], submitted = 
     if (block && !block.heading && visible(node)) block.heading = node;
   }
   for (const node of buttons) {
-    const block = find(node);
+    const block = find(node) ?? byRoot.get(buttonOwner(node)!);
     if (block && visible(node)) block.actions.push(node);
   }
   const groups = [...byRoot.values()];

@@ -32,6 +32,9 @@ function describe(block: Block, id: number, count: number, first: number): Group
       raw = (raw + (child.nodeValue ?? '')).replace(/\s+/g, ' ');
       if (raw.trim().length > limits.text) break;
     }
+    // The text of <my-button>Sign up</my-button> stays outside of its button.
+    const tree = Node.prototype.getRootNode.call(node);
+    if (!raw.trim() && tree instanceof ShadowRoot && node.querySelector('slot')) return caption(tree.host);
     return text(raw);
   }
   function label(node: HTMLInputElement): string {
@@ -238,6 +241,11 @@ export class PageParser {
     const targets = refs.flatMap((ref) => this.bindings.get(ref) ?? []);
     const root = targets[0]?.root;
     return root ? shownUser(root, new Set(targets.map(({ node }) => node))) : null;
+  }
+
+  /** The node of the last scan, to point at it. Use `resolve` to write. */
+  node(ref: number): HTMLInputElement | null {
+    return this.bindings.get(ref)?.node ?? null;
   }
 
   groupOf(ref: number): number {
