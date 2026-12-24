@@ -43,6 +43,40 @@ pub enum Ask {
         reason: String,
     },
     Cancel,
+    Withdraw,
+}
+
+/// A login typed in a page. Read on its own, straight into buffers that are
+/// wiped: [`Request`] goes through others that are not.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Offer {
+    pub id: u32,
+    #[serde(rename = "type")]
+    _kind: OfferKind,
+    pub origin: String,
+    pub username: String,
+    #[serde(deserialize_with = "wiped")]
+    pub password: Zeroizing<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum OfferKind {
+    Offer,
+}
+
+fn wiped<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Zeroizing<String>, D::Error> {
+    String::deserialize(input).map(Zeroizing::new)
+}
+
+impl Offer {
+    pub fn valid(&self) -> bool {
+        self.id != 0
+            && (1..=512).contains(&self.origin.len())
+            && (1..=1024).contains(&self.username.len())
+            && (1..=16 * 1024).contains(&self.password.len())
+    }
 }
 
 /// The fields inside the browser's view, in screen pixels: only a hint of where
@@ -64,7 +98,7 @@ impl Request {
             return false;
         }
         let (origin, fields, shown) = match &self.ask {
-            Ask::Cancel => return true,
+            Ask::Cancel | Ask::Withdraw => return true,
             Ask::Notice { reason } => {
                 return matches!(reason.as_str(), "noFields" | "filledFields" | "blockedPage");
             }

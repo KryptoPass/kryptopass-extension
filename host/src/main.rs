@@ -1,6 +1,6 @@
 //! Translates between the browser extension (native messaging) and KryptoPass
 //! (D-Bus). It decides nothing and keeps nothing: KryptoPass finds the
-//! account, asks the user and sets the limits.
+//! account, asks the user, saves what they accept and sets the limits.
 
 mod messages;
 mod vault;
@@ -9,7 +9,7 @@ use std::io;
 
 use anyhow::Result;
 
-use crate::messages::{Answer, Ask, Failure, Reply, Request};
+use crate::messages::{Answer, Ask, Failure, Offer, Reply, Request};
 use crate::vault::Vault;
 
 const MAX_IN_FLIGHT: usize = 16;
@@ -19,27 +19,65 @@ fn main() -> Result<()> {
     let mut input = io::stdin().lock();
     let mut workers = Vec::<std::thread::JoinHandle<()>>::new();
     while let Some(message) = messages::read(&mut input)? {
-        let Ok(request) = serde_json::from_slice::<Request>(&message) else {
+        let Some(work) = Work::read(&message) else {
             // Without an id there is nobody to answer.
             if let Ok(Unreadable { id }) = serde_json::from_slice(&message) {
                 send(id, failed(Failure::Invalid));
             }
             continue;
         };
-        if !request.valid() {
-            send(request.id, failed(Failure::Invalid));
+        if !work.valid() {
+            send(work.id(), failed(Failure::Invalid));
             continue;
         }
         workers.retain(|worker| !worker.is_finished());
         if workers.len() >= MAX_IN_FLIGHT {
-            send(request.id, failed(Failure::Unavailable));
+            send(work.id(), failed(Failure::Unavailable));
             continue;
         }
         let vault = vault.clone();
         // A question can wait for minutes; the next request must not.
-        workers.push(std::thread::Builder::new().spawn(move || answer(&vault, request))?);
+        workers.push(std::thread::Builder::new().spawn(move || match work {
+            Work::Request(request) => answer(&vault, request),
+            Work::Offer(offer) => send(offer.id, done(vault.offer(&offer))),
+        })?);
     }
     Ok(())
+}
+
+enum Work {
+    Request(Request),
+    Offer(Offer),
+}
+
+impl Work {
+    fn read(message: &[u8]) -> Option<Self> {
+        #[derive(serde::Deserialize)]
+        struct Kind {
+            #[serde(rename = "type")]
+            kind: String,
+        }
+        let Kind { kind } = serde_json::from_slice(message).ok()?;
+        if kind == "offer" {
+            serde_json::from_slice(message).ok().map(Self::Offer)
+        } else {
+            serde_json::from_slice(message).ok().map(Self::Request)
+        }
+    }
+
+    fn id(&self) -> u32 {
+        match self {
+            Self::Request(request) => request.id,
+            Self::Offer(offer) => offer.id,
+        }
+    }
+
+    fn valid(&self) -> bool {
+        match self {
+            Self::Request(request) => request.valid(),
+            Self::Offer(offer) => offer.valid(),
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -68,6 +106,7 @@ fn answer(vault: &Vault, Request { id, ask }: Request) {
             .map(|values| Some((ticket, values))),
         Ask::Notice { reason } => vault.notice(&reason).map(|()| None),
         Ask::Cancel => vault.cancel().map(|()| None),
+        Ask::Withdraw => vault.withdraw().map(|()| None),
     };
     match &result {
         Ok(None) => send(id, Answer::Done),
@@ -77,6 +116,10 @@ fn answer(vault: &Vault, Request { id, ask }: Request) {
         },
         Err(failure) => send(id, failed(*failure)),
     }
+}
+
+fn done(result: Result<(), Failure>) -> Answer<'static> {
+    result.map_or_else(failed, |()| Answer::Done)
 }
 
 fn failed(error: Failure) -> Answer<'static> {

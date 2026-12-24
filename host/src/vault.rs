@@ -1,20 +1,24 @@
-//! Calls to `org.kryptopass.Vault.Fill`, KryptoPass's side of a login.
+//! Calls to `org.kryptopass.Vault`: `Fill`, KryptoPass's side of a login, and
+//! `Save`, for the ones the user types.
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::time::Duration;
 
 use serde_json::value::RawValue;
 use zbus::blocking::Connection;
 use zbus::zvariant::{DynamicType, OwnedFd as BusFd, Value};
 use zeroize::Zeroizing;
 
-use crate::messages::{Failure, Place};
+use crate::messages::{Failure, Offer, Place};
 
 const NAME: &str = "org.kryptopass.Vault";
 const PATH: &str = "/org/kryptopass/Vault";
-const INTERFACE: &str = "org.kryptopass.Vault.Fill";
+const FILL: &str = "org.kryptopass.Vault.Fill";
+const SAVE: &str = "org.kryptopass.Vault.Save";
 const MAX_VALUES_BYTES: u64 = 256 * 1024;
 
 /// JSON object with the values, wiped when dropped.
@@ -60,7 +64,7 @@ impl Vault {
         if let Some(user) = shown {
             hints.insert("user", user.into());
         }
-        let reply = self.call("Start", &(origin, fields, gesture, hints))?;
+        let reply = self.call(FILL, "Start", &(origin, fields, gesture, hints))?;
         let (ticket, values): (String, BusFd) = reply
             .body()
             .deserialize()
@@ -76,6 +80,7 @@ impl Vault {
         shown: Option<&str>,
     ) -> Result<Values, Failure> {
         let reply = self.call(
+            FILL,
             "Continue",
             &(ticket, origin, fields, shown.unwrap_or_default()),
         )?;
@@ -87,19 +92,36 @@ impl Vault {
     }
 
     pub fn notice(&self, reason: &str) -> Result<(), Failure> {
-        self.call("Notice", &(reason,)).map(|_| ())
+        self.call(FILL, "Notice", &(reason,)).map(|_| ())
     }
 
     pub fn cancel(&self) -> Result<(), Failure> {
-        self.call("Cancel", &()).map(|_| ())
+        self.call(FILL, "Cancel", &()).map(|_| ())
     }
 
-    fn call<B>(&self, method: &str, body: &B) -> Result<zbus::Message, Failure>
+    /// The password goes apart, so it never travels through the bus.
+    pub fn offer(&self, offer: &Offer) -> Result<(), Failure> {
+        let (mut writer, reader) = UnixStream::pair().map_err(|_| Failure::Unavailable)?;
+        writer
+            .set_write_timeout(Some(Duration::from_secs(5)))
+            .and_then(|()| writer.write_all(offer.password.as_bytes()))
+            .map_err(|_| Failure::Unavailable)?;
+        drop(writer);
+        let reader = BusFd::from(OwnedFd::from(reader));
+        self.call(SAVE, "Offer", &(&offer.origin, &offer.username, reader))
+            .map(|_| ())
+    }
+
+    pub fn withdraw(&self) -> Result<(), Failure> {
+        self.call(SAVE, "Withdraw", &()).map(|_| ())
+    }
+
+    fn call<B>(&self, interface: &str, method: &str, body: &B) -> Result<zbus::Message, Failure>
     where
         B: serde::Serialize + DynamicType,
     {
         self.connection
-            .call_method(Some(NAME), PATH, Some(INTERFACE), method, body)
+            .call_method(Some(NAME), PATH, Some(interface), method, body)
             .map_err(|error| failure(&error))
     }
 }
