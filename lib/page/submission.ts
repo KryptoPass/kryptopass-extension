@@ -89,13 +89,15 @@ export function listenForSubmissions(): void {
     if (!block) return;
     const refs = accountFields(block.group, block.action);
     if (!refs) return;
-    const field = block.node(refs.password);
-    const user = block.node(refs.username);
-    const confirm = refs.confirm && block.node(refs.confirm);
-    if (event instanceof KeyboardEvent && action.target !== field
-      && action.target !== user && action.target !== confirm) return;
-    if (!edited.has(field) || !user.validity.valid || !field.validity.valid
-      || (confirm && (!confirm.validity.valid || confirm.value !== field.value))) return;
+    const users = refs.usernames.map(block.node);
+    const secrets = refs.passwords.map(block.node);
+    const [user] = users;
+    const [field] = secrets;
+    if (!user || !field) return;
+    if (event instanceof KeyboardEvent && !block.group.fields.some(({ ref }) => block.node(ref) === action.target)) return;
+    const same = (nodes: HTMLInputElement[]) => nodes.every((node) => node.value === nodes[0]!.value);
+    if (!secrets.every((node) => edited.has(node) && node.validity.valid) || !user.validity.valid
+      || !same(secrets) || !same(users)) return;
     const attempt = crypto.randomUUID();
     const message = readSaveMessage({
       v: 1, type: 'submitted', attempt, username: user.value, password: field.value,

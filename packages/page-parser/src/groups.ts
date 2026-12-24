@@ -47,9 +47,12 @@ function source(root: Element): Group['source'] {
 // Some first steps put the title just outside the form, or have no form at
 // all, like Google's. Don't extend that context to a password or a form with
 // several visible fields.
-function precedingHeading(block: Block, headings: Element[]): Element | undefined {
+function firstStep(block: Block): boolean {
   const fields = block.inputs.filter(({ node }) => visible(node));
-  if (fields.length !== 1 || !['text', 'email', 'tel'].includes(fields[0]!.type)) return;
+  return fields.length === 1 && ['text', 'email', 'tel'].includes(fields[0]!.type);
+}
+
+function precedingHeading(block: Block, headings: Element[]): Element | undefined {
   const region = 'main, [role="main"], section, article, nav, aside, footer, body, ' + boundary;
   const titled = headings.filter(visible);
   const inside = (area: Element) => titled.filter((node) => node.closest(region) === area);
@@ -115,7 +118,8 @@ export function openRoots(doc: Document): ShadowRoot[] | null {
   return roots;
 }
 
-export function blocks(doc: Document, roots: readonly ShadowRoot[]): Block[] | null {
+/** `submitted`: the user has just sent it, so its title counts whatever it has. */
+export function blocks(doc: Document, roots: readonly ShadowRoot[], submitted = false): Block[] | null {
   const inputs: Input[] = [];
   const buttons: Element[] = [];
   const headings: Element[] = [];
@@ -166,7 +170,7 @@ export function blocks(doc: Document, roots: readonly ShadowRoot[]): Block[] | n
   // The next step may already be there, hidden.
   const shown = groups.filter((block) => block.inputs.some(({ node }) => visible(node)));
   const only = shown[0];
-  if (shown.length === 1 && only && !only.heading
+  if (shown.length === 1 && only && !only.heading && (submitted || firstStep(only))
     && ['form', 'role-form', 'container'].includes(only.source)) {
     const title = precedingHeading(only, headings);
     if (title) only.heading = title;

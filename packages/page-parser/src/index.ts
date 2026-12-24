@@ -72,7 +72,7 @@ function describe(block: Block, id: number, count: number, first: number): Group
  * replace the form. Keep its nodes local to this event. */
 export function submittedGroup(target: Element, button: Element | null) {
   const tree = target.getRootNode();
-  const list = blocks(document, tree instanceof ShadowRoot ? [tree] : []);
+  const list = blocks(document, tree instanceof ShadowRoot ? [tree] : [], true);
   const block = list?.find((item) => item.root === target
     || item.inputs.some(({ node }) => node === target) || item.actions.includes(target));
   if (!block || block.inputs.length > limits.fields || (button && !block.actions.includes(button))) return;

@@ -2,7 +2,7 @@ import { limits, type Field, type Group, type HeuristicsInput } from '@kryptopas
 import type { Intent, Reason, Role, Target, Verdict } from './verdict';
 export type { Intent, Reason, Role, Target, Verdict } from './verdict';
 
-const signup = /\b(sign ?up|register|registration|create (an )?account|crear (una )?cuenta|registr\w*|alta|join|get started|unete|comenzar)\b/;
+const signup = /\b(sign ?up|register|registration|create (a |an |my |your |new |free )*account|crear? (una |tu |mi |nueva |gratis )*cuenta|registr\w*|alta|join|get started|unete|comenzar)\b/;
 const change = /\b(change password|cambiar (la )?contrasena|actualizar contrasena)\b/;
 const recover = /\b(forgot|reset|recover\w*|recuper\w*|olvid\w*|restablec\w*)\b/;
 const newsletter = /\b(newsletter|subscribe\w*|boletin|suscri\w*)\b/;
@@ -88,7 +88,11 @@ function interpret(group: Group, manual: boolean): Verdict {
     ? label.replace(/\b(forgot|olvid\w*)\b/g, '') : label);
   // Registration and recovery also use autocomplete=username. Only ignore
   // secondary actions when there is independent evidence of a sign-in.
-  const intent = words(group.heading, group.submit, group.containerId, ...labels, ...(proven ? [] : group.actions));
+  // "Sign in or create account": with just a username to give, the site itself
+  // tells which one it is.
+  const either = loginHeading && visible.length === 1 && visible[0]!.role === 'username';
+  const heading = either ? words(group.heading).replace(signup, ' ') : group.heading;
+  const intent = words(heading, group.submit, group.containerId, ...labels, ...(proven ? [] : group.actions));
   if (newsletter.test(intent)) return abstain(id, 'newsletter', 'other');
   if (recover.test(intent)) return abstain(id, 'conflictingSignals', 'recovery');
   if (change.test(intent)) return abstain(id, 'newPassword', 'passwordChange');
@@ -180,34 +184,35 @@ export function classify(input: HeuristicsInput, manual: boolean): Verdict {
     : abstain(null, 'ambiguousGroup');
 }
 
-/** Saving never relaxes the rules for filling. Require positive evidence of
- * sign-in or registration, and never guess which of two identities to save. */
-export function accountFields(group: Group, action: string) {
-  if (group.truncated) return;
-  const fields = group.fields.map(signals);
-  const users = fields.filter(({ role, field }) => role === 'username' && field.visible);
-  const passwords = fields.filter(({ role }) => role === 'password');
-  const user = users[0];
-  const secret = passwords[0];
-  if (users.length !== 1 || !user || !secret || passwords.length > 2
-    || !['text', 'email', 'tel'].includes(user.field.type)
-    || fields.some((s) => s.conflict || s.role === 'oneTimeCode' || (s.fresh && s.role !== 'password'))
-    || [user, ...passwords].some(({ field }) => !field.visible || !field.editable || field.empty)) return;
+// A password that opens no account, or one typed to be replaced.
+const notAccount = /\b(pin|cvv|cvc|captcha|social security|ssn|licen[cs]e|passport)\b/;
+const replaces = /\b(update|change|cambiar|actualizar) .*\b(password|contrasena|clave|profile|perfil|account|cuenta)\b/;
+const aside = /\b(show|hide|toggle|mostrar|ocultar|ver|cancel\w*|back|clear|google|facebook|apple|microsoft|github|resend|reenviar)\b/;
+const phone = /\b(phone|mobile|telefono|movil|celular)\b/;
 
-  const purpose = words(group.heading, action, ...fields.map((s) => s.label));
-  const button = words(action).trim();
-  if (button && !signIn(button) && !signup.test(button)
-    && !/^(submit|continue|next|send|enviar|continuar|siguiente|aceptar)$/.test(button)) return;
-  if (recover.test(purpose) || change.test(purpose) || newsletter.test(purpose)
-    || /\b(update|change|cambiar|actualizar|old|anterior|antigua|pin|cvv|cvc|captcha)\b/.test(purpose)) return;
-  const register = signup.test(words(group.heading, action));
-  const login = signIn(group.heading) || signIn(action);
-  const current = passwords.some((s) => s.field.autocomplete.includes('current-password'));
-  if (register) {
-    if (login || current || /\b(current|actual)\b/.test(purpose)) return;
-    const confirm = passwords[1];
-    if (confirm && !confirm.fresh && !/\b(confirm\w*|repeat|retype|repet\w*|repit\w*)\b/.test(confirm.label)) return;
-  } else if ((!login && !current) || passwords.length !== 1 || secret.fresh
-    || interpret({ ...group, submit: action }, true).intent !== 'login') return;
-  return { username: user.field.ref, password: secret.field.ref, confirm: passwords[1]?.field.ref };
+/** What to offer to save of a form the user has just sent. It hands nothing
+ * over and the user has the last word, so it asks for far less evidence than
+ * filling: a password beside someone's name. All of `usernames` must hold the
+ * same value, and so must all of `passwords`: a repeated one is a confirmation,
+ * and a different one means that a password is being changed. */
+export function accountFields(group: Group, action: string) {
+  const purpose = words(group.heading, action);
+  if (recover.test(purpose) || change.test(purpose) || replaces.test(purpose) || aside.test(words(action))) return;
+  const fields = group.fields.filter((field) => field.visible && !field.empty).map(signals);
+  const passwords = fields.filter(({ field }) => field.type === 'password');
+  if (!passwords.length || passwords.length > 2 || passwords.some(({ label }) => notAccount.test(label))) return;
+  const names = fields.filter(({ field, label, role }) => ['text', 'email', 'tel', 'number'].includes(field.type)
+    && role !== 'oneTimeCode' && !profile.test(label) && !notAccount.test(label)
+    && !field.autocomplete.some((token) => /-name$|^(bday|name|organization)|^address|postal|country/.test(token)));
+  // The first kind there is, from the most to the least certain.
+  const kinds = [
+    names.filter((s) => s.field.autocomplete.includes('username')),
+    names.filter((s) => s.username && !s.mail),
+    names.filter((s) => s.mail),
+    names.filter((s) => s.field.type === 'tel' || phone.test(s.label)),
+    names.length === 1 ? names : [],
+  ];
+  const users = kinds.find((kind) => kind.length);
+  if (!users) return;
+  return { usernames: users.map((s) => s.field.ref), passwords: passwords.map((s) => s.field.ref) };
 }
