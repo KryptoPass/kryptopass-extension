@@ -111,6 +111,9 @@ function containers(free: Input[], buttons: Element[]): Map<Element, Element> | 
   return assigned;
 }
 
+/** Sites made of web components have one for each icon: Battle.net, 142. */
+const MAX_ROOTS = 2048;
+
 // There is no selector for hosts with an open root. Bound discovery across
 // the whole page and never return a partial set of candidate groups.
 export function openRoots(doc: Document): ShadowRoot[] | null {
@@ -122,7 +125,7 @@ export function openRoots(doc: Document): ShadowRoot[] | null {
       if (++visited > 60000) return null;
       const root = (node as Element).shadowRoot;
       if (root instanceof ShadowRoot) {
-        if (roots.length >= 128) return null;
+        if (roots.length >= MAX_ROOTS) return null;
         roots.push(root);
       }
     }
