@@ -107,19 +107,11 @@ declaradas por paquete y tipos distintos por zona (sin DOM en la extensión).
 `host/src/messages.rs` y `packages/connection/src/contract.ts` describen el
 contrato nativo a mano hasta generar los tipos desde Rust.
 
-## Modelo en observación
-
-Tras cada gesto, cuando el relleno ya terminó, `lib/background/model.ts` pregunta
-al modelo para qué es el formulario. **Solo lo anota: nada usa su respuesta y no
-puede rellenar.** `storage.local` conserva las 200 últimas notas: resultado de las
-reglas, del modelo, su confianza y el tiempo. No guarda el sitio ni texto de la página.
-
-El modelo corre dentro de la extensión, sin red.
-
 ## Decisión conjunta
 
-`decision` es el único sitio donde se juntan las reglas y el modelo. Por ahora solo
-la enseña el visor (`pnpm build:view`): **el relleno sigue usando las reglas**.
+`judge`, en `decision`, es el único sitio donde se juntan las reglas y el modelo, y lo
+que decide es lo que se rellena. El modelo corre dentro de la extensión, sin red. Si
+falta, falla o tarda más de 1,5 s, deciden las reglas.
 
 | Reglas | Modelo | Decisión |
 | --- | --- | --- |
@@ -130,10 +122,23 @@ la enseña el visor (`pnpm build:view`): **el relleno sigue usando las reglas**.
 | no reconocen nada, o solo hay indicios débiles | entrar, desde el 95 % | preguntar |
 
 Son indicios débiles un botón secundario de registro o recuperación
-(`secondaryAction`) y un `new-password` en un formulario cuyo título o botón dice
-entrar (`doubtfulDeclaration`). El modelo solo propone si los campos también están
+(`secondaryAction`), un `new-password` en un formulario cuyo título o botón dice
+entrar (`doubtfulDeclaration`) y una segunda contraseña escondida (`hiddenPassword`). El modelo solo propone si los campos también están
 claros: ninguno puede parecer una contraseña nueva. Nunca rellena sin confirmación
 ni elige sitio o cuenta.
+
+**Preguntar** abre siempre el panel de cuentas, aunque esa cuenta ya pudiera entrar
+sola: `Start` va con `change`, o con `guess` si solo se pide el usuario. Tras elegir se
+vuelve a leer y a decidir; si el resultado cambió, no se escribe. En los pasos que
+siguen solos no se puede preguntar: ahí el modelo no propone, y solo frena si ve un
+registro o un cambio de contraseña.
+
+`save.content` avisa (`near`) cuando el foco entra en un campo de acceso, para tener el
+modelo cargado antes del gesto. El aviso no lleva datos. En las ventanas privadas no
+hay aviso, y la primera vez tarda unos 0,4 s más.
+
+`storage.local` conserva las 200 últimas decisiones con su motivo, la confianza y el
+tiempo. No guarda el sitio ni texto de la página. Es temporal, para el examen.
 
 ## Guardado
 

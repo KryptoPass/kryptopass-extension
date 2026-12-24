@@ -1,12 +1,13 @@
 import * as ort from 'onnxruntime-web/wasm';
 import { browser } from 'wxt/browser';
 import { FormModel, type Opinion } from '@kryptopass/form-model';
-import type { Verdict } from '@kryptopass/heuristics';
-import type { Group, HeuristicsInput } from '@kryptopass/page-messages';
+import type { Judgement } from '@kryptopass/decision';
+import type { Group } from '@kryptopass/page-messages';
 
 const KEY = 'model:seen';
 const KEPT = 200;
 const FORMS = 4;
+const PATIENCE_MS = 1500;
 let loading: Promise<FormModel> | undefined;
 let writing: Promise<void> = Promise.resolve();
 
@@ -37,30 +38,49 @@ export async function read(group: Group, path: string): Promise<Opinion> {
   }
 }
 
-/** Notes what the model would have said, next to the rules. Nothing else reads
- * it: it cannot fill. Neither the site nor the text of the page is kept. */
-export async function observe(input: HeuristicsInput, verdict: Verdict, path: string): Promise<void> {
+/** The same form is asked about again just before writing on it. */
+const recent = new Map<string, Opinion>();
+
+/** `null` if the model is missing, broken or slow: then the rules decide. */
+export async function consult(group: Group, path: string): Promise<Opinion | null> {
+  const key = path + JSON.stringify(group, (name, value) =>
+    ['focused', 'empty', 'written'].includes(name) ? undefined : value);
+  const known = recent.get(key);
+  if (known) return known;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const chosen = input.groups.filter(({ id }) => id === verdict.group);
-    // Without a choice, the rules hesitated between several or found none.
-    const groups = chosen.length ? chosen : input.groups.slice(0, FORMS);
-    if (!groups.length) return;
-    const started = performance.now();
-    const forms: { purpose: string; confidence: number }[] = [];
-    for (const group of groups) {
-      const { is, confidence } = (await read(group, path)).purposes[0]!;
-      forms.push({ purpose: is, confidence: Math.round(confidence * 100) });
-    }
-    const seen = {
-      rules: verdict.kind, intent: verdict.intent, forms, ms: Math.round(performance.now() - started),
-    };
-    console.info('KryptoPass model', JSON.stringify(seen));
-    writing = writing.catch(() => {}).then(async () => {
-      const old: unknown = (await browser.storage.local.get(KEY))[KEY];
-      await browser.storage.local.set({ [KEY]: [...(Array.isArray(old) ? old : []), seen].slice(-KEPT) });
-    });
-    await writing;
+    const opinion = await Promise.race([read(group, path), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('slow')), PATIENCE_MS);
+    })]);
+    recent.set(key, opinion);
+    if (recent.size > FORMS * 2) recent.delete(recent.keys().next().value!);
+    return opinion;
   } catch (error) {
-    console.warn('KryptoPass model unavailable', error instanceof Error ? error.name : 'unknown');
+    console.warn('KryptoPass model unavailable', error instanceof Error ? error.message : 'unknown');
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/** Loads it before the gesture. The browser stops the worker when idle. */
+export function warm(): void {
+  loading ??= load();
+  loading.catch(() => { loading = undefined; });
+}
+
+/** Notes each decision, to examine it. Neither the site nor the text of the
+ * page is kept. */
+export async function note({ verdict, decision, opinions }: Judgement, ms: number): Promise<void> {
+  const seen = {
+    rules: verdict.reasons, action: decision.action, why: decision.why, purpose: decision.purpose,
+    forms: opinions.map(({ purposes: [best] }) => ({ purpose: best!.is, confidence: Math.round(best!.confidence * 100) })),
+    ms: Math.round(ms),
+  };
+  console.info('KryptoPass decision', JSON.stringify(seen));
+  writing = writing.catch(() => {}).then(async () => {
+    const old: unknown = (await browser.storage.local.get(KEY))[KEY];
+    await browser.storage.local.set({ [KEY]: [...(Array.isArray(old) ? old : []), seen].slice(-KEPT) });
+  });
+  await writing.catch(() => {});
 }

@@ -1,7 +1,8 @@
-import { classify, type Target, type Verdict } from '@kryptopass/heuristics';
+import { judge, type Judgement } from '@kryptopass/decision';
+import type { Target, Verdict } from '@kryptopass/heuristics';
 import { complete, decide, record, type Location, type Session } from '@kryptopass/session';
 import { ask } from './host';
-import { observe } from './model';
+import { consult, note, warm } from './model';
 import * as pages from './page';
 import * as storage from './session';
 
@@ -66,11 +67,15 @@ function occupied(page: pages.Page): number[] {
 
 /** One fresh scan after the wait. Never transfer the answer to a different
  * group or reinterpret an offer as permission to send additional fields. */
-async function recheck(page: pages.Page, verdict: Verdict, targets: readonly Target[],
+async function recheck(page: pages.Page, { verdict, asks, opinions }: Judgement, targets: readonly Target[],
   previous: Session | undefined, signal: AbortSignal) {
   const fresh = await pages.scan(page, !previous);
   if (signal.aborted || fresh.origin !== page.origin || fresh.documentId !== page.documentId) return;
-  const current = classify(fresh.snapshot.input, !previous);
+  // What was decided without the model is checked without it.
+  const again = await judge(fresh.snapshot.input, !previous,
+    async (group) => opinions.length ? consult(group, fresh.path) : null);
+  const current = again.verdict;
+  if (signal.aborted || again.asks !== asks) return;
   if (current.kind !== verdict.kind || current.intent !== verdict.intent || current.group !== verdict.group) return;
   const plan = decision(fresh, current, previous);
   if (plan.type !== 'request' || plan.targets.length !== targets.length
@@ -81,7 +86,11 @@ async function recheck(page: pages.Page, verdict: Verdict, targets: readonly Tar
 async function handle(page: pages.Page, signal: AbortSignal, previous?: Session): Promise<void> {
   const { tabId, origin } = page;
   if (signal.aborted) return;
-  const verdict = classify(page.snapshot.input, !previous);
+  const started = performance.now();
+  const judgement = await judge(page.snapshot.input, !previous, (group) => consult(group, page.path));
+  const { verdict, asks } = judgement;
+  void note(judgement, performance.now() - started);
+  if (signal.aborted) return;
   const plan = decision(page, verdict, previous);
   if (import.meta.env.DEV) console.debug('KryptoPass', plan.type, verdict.intent, verdict.reasons);
   if (plan.type === 'wait') {
@@ -111,6 +120,10 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   const shown = ready.shown || null;
   const uncertain = ready.shown === false || (typed !== undefined && !shown);
   const gesture = plan.gesture === 'login' && uncertain ? 'change' : plan.gesture;
+  // A form that may not be a sign-in: always ask, and with only a username
+  // remember no permission either.
+  const request = asks && gesture === 'login'
+    ? fields.length === 1 && fields[0] === 'username' ? 'guess' : 'change' : gesture;
   const place = previous ? null : await pages.placeOf(tabId, ready.area).catch(() => null);
   if (signal.aborted) return stop(page);
   // Remove the prior state while Continue is outstanding. If the worker dies
@@ -125,14 +138,14 @@ async function handle(page: pages.Page, signal: AbortSignal, previous?: Session)
   }
   const reply = await ask(previous
     ? { type: 'continue', origin, ticket: previous.ticket, fields, shown }
-    : { type: 'start', origin, fields, gesture, place, shown }, signal).finally(() => {
+    : { type: 'start', origin, fields, gesture: request, place, shown }, signal).finally(() => {
     if (pendingChoice?.signal === signal) pendingChoice = undefined;
   });
   const receivedAt = Date.now();
-  if (signal.aborted || reply?.type !== 'values' || (plan.gesture === 'guess' && !reply.values.username)) {
+  if (signal.aborted || reply?.type !== 'values' || (request === 'guess' && !reply.values.username)) {
     return stop(page);
   }
-  const checked = await recheck(page, verdict, plan.targets, previous, signal);
+  const checked = await recheck(page, judgement, plan.targets, previous, signal);
   if (!checked) throw new Error('page changed');
   const received = fields.filter((field) => Object.hasOwn(reply.values, field));
   // Never leave part of one account beside part of another.
@@ -186,6 +199,7 @@ export function begin(tabId: number): Promise<void> {
   // there is no new native chooser to dismiss the outstanding question.
   if (pendingChoice) interrupt(pendingChoice.page.tabId);
   active.get(tabId)?.abort();
+  warm();
   return serial(tabId, async (signal) => {
     const old = await storage.find(tabId);
     if (old) await stop({ tabId, documentId: old.documentId });
@@ -201,9 +215,6 @@ export function begin(tabId: number): Promise<void> {
     } catch (error) {
       await stop(page);
       if (!signal.aborted) throw error;
-    } finally {
-      // Afterwards and apart: it must not delay or change what was filled.
-      void observe(page.snapshot.input, classify(page.snapshot.input, true), page.path);
     }
   }, true);
 }

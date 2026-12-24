@@ -15,7 +15,7 @@ página nunca se convierten en marcas del formato, aunque digan `[FLD]`.
 [Zap](https://github.com/c0yrlos/Zap), con licencia MIT: 21 MB en int8. No está en
 Git. `tools/fetch-model.sh` lo descarga en `public/model/`, en una revisión fija, y
 comprueba su SHA-256. Para cambiarlo hay que cambiar la revisión y `tools/model.sha256`.
-Sin esos archivos la extensión rellena igual y no anota nada.
+Sin esos archivos la extensión rellena solo con las reglas.
 
 ## Medida del 2026-12-24
 
