@@ -116,7 +116,10 @@ mensajes privados o de submarcos y usa el origen que certifica el navegador.
 
 Se mantiene un único intento en memoria. Durante 15 segundos, `progress`
 pregunta al marco principal de esa pestaña si desapareció el campo o cambió
-el documento. Al avanzar, `offer` entrega el par al host local una sola vez.
-Solo se conserva la información para retirar la pregunta con `withdraw` si
-reaparece el acceso en ese origen, se cierra la pestaña o llega otro intento.
+el documento. El primer avance inicia una espera de 400 ms que las redirecciones
+no reinician. Si vuelve el acceso en el origen inicial durante ese plazo, se
+descarta el par. En caso contrario, `offer` lo entrega al host local una sola vez.
+`withdraw` retira la pregunta si reaparece el acceso o llega otro intento.
+Cerrar la pestaña antes de avanzar descarta el par; después de avanzar, tanto
+el envío pendiente como la pregunta nativa sobreviven al cierre.
 El acuse `done` no revela si existe la cuenta ni qué decidió la persona.

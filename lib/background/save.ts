@@ -4,11 +4,16 @@ import { ask } from './host';
 import { forget } from './login';
 import type { Address } from './page';
 
-type Attempt = Address & { origin: string; attempt: string; until: number; pair?: Submission; advanced: boolean };
+type Attempt = {
+  tabId?: number; documentId: string; origin: string; attempt: string;
+  until: number; pair?: Submission; advanced: boolean;
+};
 const waitForPage = 15_000;
+const waitForReturn = 400;
 const promptLifetime = 60_000;
 let current: Attempt | undefined;
 let expiry: ReturnType<typeof setTimeout> | undefined;
+let delay: ReturnType<typeof setTimeout> | undefined;
 let polling: ReturnType<typeof setInterval> | undefined;
 // The host handles requests concurrently. Wait for receipt before withdrawing
 // or replacing, so a slow Offer cannot arrive after its Withdraw.
@@ -16,6 +21,7 @@ let delivery = Promise.resolve();
 
 function clear(withdraw: boolean) {
   clearTimeout(expiry);
+  clearTimeout(delay);
   clearInterval(polling);
   if (current && !current.pair && withdraw) {
     delivery = delivery.then(async () => {
@@ -45,7 +51,10 @@ export function progress(tabId: number): void {
 }
 
 export function tabClosed(tabId: number): void {
-  if (current?.tabId === tabId) clear(true);
+  if (current?.tabId !== tabId) return;
+  if (!current.advanced) return clear(false);
+  // The pending timer and the native question both outlive the tab.
+  delete current.tabId;
 }
 
 export function saving(address: Address, origin: string, message: SaveMessage): number | undefined {
@@ -74,8 +83,15 @@ export function saving(address: Address, origin: string, message: SaveMessage): 
       : documentId === current.documentId) return;
     clearInterval(polling);
     current.advanced = true;
+    // Allow the original site to report a failed login before showing the
+    // question. Redirects neither restart the delay nor have to finish.
     const next = current;
-    delivery = delivery.then(() => offer(next)).catch(() => {});
+    clearTimeout(expiry);
+    next.until += waitForReturn;
+    delay = setTimeout(() => {
+      delivery = delivery.then(() => offer(next)).catch(() => {});
+    }, waitForReturn);
+    expiry = setTimeout(() => clear(false), next.until - Date.now());
   }
   return origin === current.origin ? Date.now() + promptLifetime : undefined;
 }

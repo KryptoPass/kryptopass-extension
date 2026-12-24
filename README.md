@@ -48,11 +48,12 @@ El atajo se cambia en `brave://extensions/shortcuts`.
 - El relleno comienza con un gesto en la pestaña activa. El aviso de guardado
   está activo de fábrica en HTTPS y en `http://localhost`, solo en el marco
   principal y fuera de la navegación privada.
-- Tras editar la contraseña y enviar un acceso o registro claro, la extensión
-  conserva el par en memoria hasta 15 segundos. Si desaparece el formulario
-  o cambia el documento, lo pasa a KryptoPass en el equipo para que pregunte
-  si quieres guardarlo. El origen es el de envío. El avance no demuestra éxito:
-  si reaparece el acceso en el mismo origen y pestaña, se retira la pregunta.
+- Al enviar un acceso o registro tras editar la contraseña, la extensión conserva
+  el usuario y la contraseña en memoria. Si el formulario sigue visible en el
+  mismo documento tras 15 segundos, los descarta. Si la página avanza, espera
+  400 ms antes de ofrecer el guardado en KryptoPass para el origen inicial.
+  Si el acceso reaparece en la misma pestaña y origen, se cancela o retira el
+  aviso. Cerrar la pestaña después de avanzar conserva la oferta.
 - Sigue el login dos minutos, en la misma pestaña y el mismo origen, y entrega
   cada dato una vez.
 - En un acceso claro, KryptoPass puede reutilizar la última cuenta autorizada
