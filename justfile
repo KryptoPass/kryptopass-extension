@@ -15,7 +15,23 @@ lint:
     pnpm check
     cd host && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
-# Registra el host en un navegador (carpeta dentro de ~/.config).
+# Firma .output/chrome-mv3 y deja el .crx en dist/. GnuPG pide la contraseña.
+sign:
+    tools/sign-extension.sh
+
+# Instala el host y la extensión firmada junto a KryptoPass (por defecto ~/.local).
+# Luego se activa en KryptoPass: Ajustes, Navegadores.
+install crx prefix=(env("HOME") + "/.local"):
+    cmake -S . -B host/target/cmake -DCMAKE_INSTALL_PREFIX={{ quote(prefix) }} -DKRYPTOPASS_CARGO_TARGET_DIR={{ quote(justfile_directory() / "host/target") }} -DKRYPTOPASS_EXTENSION_CRX={{ quote(absolute_path(crx)) }}
+    cmake --build host/target/cmake
+    cmake --install host/target/cmake
+
+# Quita exactamente lo que instaló el último `just install`.
+uninstall:
+    cmake --build host/target/cmake --target uninstall
+
+# Desarrollo: registra el host para la carpeta sin firmar cargada a mano
+# (carpeta del navegador dentro de ~/.config).
 install-host browser="BraveSoftware/Brave-Origin" bin=(env("HOME") + "/.local/bin"): build
     tools/install-host.sh {{ quote(browser) }} {{ quote(bin) }}
 

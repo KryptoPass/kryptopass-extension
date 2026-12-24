@@ -28,9 +28,10 @@ export default defineConfig({
     name: '__MSG_name__',
     description: '__MSG_description__',
     default_locale: 'en',
-    // Public key only: it fixes the extension id that the native host accepts.
-    // Id: gggicpphoadjfahmibceegdcckkadgdh
-    key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArcP6xnF4F8YA50OAyxMpLuDiiUrTcOtIIEcDdV8JzANqVamRKF/qnD5pHLViaYXuzzixsarHYcuEjWBllml+9geV9z5YDdXX0Q9IyOpmmMqqQI4RgAj83Mo6S8n/b+58xenuwzqThqUqXTc4OB8svunn6qpVLI9+yCSrN5baF9VmLvIz87C3WOi4IdxDRBTcIeW2Zd05Ofi+f0t30iBtSpjEhdmv6cSS3XC3vVOUnu4vHknZU0zxxbkZ62bKV+ix1M0wZCgHgpOLKnQIU87gF+L9QR0cjYxCHur7p01DQDC5WBXgaUzZCd1A+3eEDxOiioxADVyXCEmh+gOVuU4FwQIDAQAB',
+    // Public key only: it fixes the id, which is the one the native host accepts.
+    // `tools/sign-extension.sh` signs with the private one.
+    // Id: kdfmfcgdjajalkodhdolglbckmonopai
+    key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqJbapAdeNtBgyk5TroX5gLckmJdO5URV0FF28NLQVoFxaW5Gy7BwRjBqVmLcXf3pbirz3BDkkFqHfeLOJTxpI6mYwXs+ylNqAMUoGVdMJxm9DVrp8s1yUbOSYL+Ygru99yLBhHFUUUf0mzhQ7+XSaH1WUmfpnYhDFjbppauDl8frdozgLbOpa7xQ5D7ybFRDCFJ6sikfZSTc3TK8sSqA5yiWGfuY3uQ5YNnqJGgDQAWsoqQD1GZKdqiPlGiB8nLcIfZylFozq6OLZJ4AuiH/u0ix4TSPD4o4Gs8lBptSyx9hh6oCxn0zYcRfbCRgZDLsjnQSwOwq53IgrLhnzPXRXQIDAQAB',
     // The save listener declares its matches separately. Filling uses activeTab.
     permissions: ['activeTab', 'contextMenus', 'nativeMessaging', 'scripting', 'storage'],
     // The form model runs on WebAssembly, inside the extension.

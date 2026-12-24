@@ -5,7 +5,23 @@ o registrarte. Necesita KryptoPass Desktop con `org.kryptopass.Vault.Fill` y
 `org.kryptopass.Vault.Save`.
 KryptoPass busca y elige la cuenta contigo. La extensión no recibe la lista.
 
-## Probarlo en Brave
+## Instalar
+
+```sh
+just build && just sign                               # dist/kryptopass-extension-VERSIÓN.crx
+just install dist/kryptopass-extension-0.1.0.crx      # en ~/.local, junto a KryptoPass
+```
+
+Después, en KryptoPass: **Ajustes → Navegadores → Instalar**, y reinicia el
+navegador. Chromium instala y retira solo las extensiones anunciadas en la carpeta
+`External Extensions` de su perfil; no hace falta ser administrador ni usar la tienda. Si
+la quitas desde el navegador, él mismo impide que otro programa la reinstale.
+
+La clave privada que firma vive cifrada fuera del repo (`KRYPTOPASS_EXTENSION_KEY`) y de
+ella sale el identificador. Solo se descifra en memoria mientras se empaqueta. Las
+distribuciones usan el `.crx` ya firmado de la versión: ver `kryptopass-packaging`.
+
+## Desarrollar en Brave
 
 Usa un perfil aislado y cuentas inventadas. El instalador coloca el host junto
 a `kryptopass-desktop` (por defecto en `~/.local/bin`) y registra el manifiesto en

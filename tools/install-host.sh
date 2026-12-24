@@ -16,7 +16,7 @@ cat > "$folder/NativeMessagingHosts/org.kryptopass.fill.json" <<JSON
   "description": "KryptoPass",
   "path": "$bin/kryptopass-extension-host",
   "type": "stdio",
-  "allowed_origins": ["chrome-extension://gggicpphoadjfahmibceegdcckkadgdh/"]
+  "allowed_origins": ["chrome-extension://kdfmfcgdjajalkodhdolglbckmonopai/"]
 }
 JSON
 echo "Registrado en $folder"
