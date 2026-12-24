@@ -36,7 +36,10 @@ function signals(field: Field) {
     const strongCode = declared === 'one-time-code';
     const role: Role = username ? 'username' : strongCode ? 'oneTimeCode' : 'password';
     return {
-      field, label, role, fresh: declared === 'new-password', conflict: false,
+      field, label, role, conflict: false,
+      // Some sign-ups declare current-password on "Choose a password". The
+      // declaration cannot outweigh a label that asks for a new one.
+      fresh: declared === 'new-password' || (role === 'password' && newPassword.test(label)),
       username, mail: field.type === 'email', explicit: true, strongCode,
     };
   }
@@ -106,11 +109,19 @@ function interpret(group: Group, manual: boolean): Verdict {
   // tells which one it is.
   const either = loginHeading && visible.length === 1 && visible[0]!.role === 'username';
   const heading = either ? words(group.heading).replace(signup, ' ') : group.heading;
-  const intent = words(heading, group.submit, group.containerId, ...labels, ...(proven ? [] : group.actions));
+  const own = words(heading, group.submit, group.containerId, ...labels);
+  const intent = proven ? own : words(own, ...group.actions);
+  // "Sign in", "Forgot?" and "Register", all plain buttons: the last two do not
+  // say what the form is for, but nothing else proves that it is a sign-in.
+  const offersLogin = group.actions.some((action) => loginButton.test(words(action)));
+  const conflict = (cue: RegExp): Reason => offersLogin && !cue.test(own) ? 'secondaryAction' : 'conflictingSignals';
   if (newsletter.test(intent)) return abstain(id, 'newsletter', 'other');
-  if (recover.test(intent)) return abstain(id, 'conflictingSignals', 'recovery');
+  // Asking for the password itself, "Forgot?" is usually just a link beside it.
+  if (recover.test(intent)) {
+    return abstain(id, password && !password.fresh ? 'secondaryAction' : conflict(recover), 'recovery');
+  }
   if (change.test(intent)) return abstain(id, 'newPassword', 'passwordChange');
-  if (signup.test(intent)) return abstain(id, 'conflictingSignals', 'signup');
+  if (signup.test(intent)) return abstain(id, conflict(signup), 'signup');
   if (visible.some(({ field, label, explicit }) => (!explicit && profile.test(label))
     || field.autocomplete.some((token) => ['given-name', 'family-name', 'bday'].includes(token)))) {
     return abstain(id, 'conflictingSignals', 'signup');
@@ -121,6 +132,11 @@ function interpret(group: Group, manual: boolean): Verdict {
     && (!password || (s.role !== 'username' && !s.strongCode))));
   if (possibleNew) {
     const current = fields.some((s) => s.role === 'password' && !s.fresh);
+    // Some sites declare new-password on their sign-in to avoid being filled.
+    const only = visible.filter((s) => s.role === 'password').length === 1 && !current;
+    if (only && loginContext && !visible.some(({ label }) => newPassword.test(label))) {
+      return abstain(id, 'doubtfulDeclaration', 'signup');
+    }
     return abstain(id, 'newPassword', current ? 'passwordChange' : 'signup');
   }
   if (fields.filter((s) => s.role === 'password').length > 1) return abstain(id, 'multiplePasswords');

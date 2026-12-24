@@ -7,7 +7,7 @@ export type Reason = 'autocomplete' | 'fieldLabel' | 'heading' | 'action'
   | 'fieldLayout' | 'focusTieBreak' | 'emailOnly' | 'newsletter'
   | 'newPassword' | 'multiplePasswords' | 'conflictingSignals'
   | 'ambiguousGroup' | 'ambiguousField' | 'ineligibleField' | 'filledFields'
-  | 'truncatedGroup' | 'incompleteScan' | 'insufficientEvidence';
+  | 'secondaryAction' | 'doubtfulDeclaration' | 'truncatedGroup' | 'incompleteScan' | 'insufficientEvidence';
 
 export type Verdict = Readonly<{
   reasons: readonly [Reason, ...Reason[]];

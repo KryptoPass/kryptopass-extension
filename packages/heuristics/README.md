@@ -18,6 +18,8 @@ las etiquetas y la disposición de los campos.
 
 Identificar el campo no confirma el propósito del formulario. Se mantienen
 los vetos de registro, recuperación, cambio de contraseña y datos de pago.
+Tampoco vale contra la etiqueta: hay registros que declaran `current-password` en
+«Choose a password», y ahí no se rellena.
 Una contraseña con `new-password` impide el relleno aunque el botón diga
 «Entrar». `accountFields` excluye los códigos de un solo uso del guardado.
 
