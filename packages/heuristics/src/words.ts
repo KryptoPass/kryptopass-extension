@@ -1,4 +1,4 @@
-import data from './words.json';
+import data from './words.json' with { type: 'json' };
 
 type Cue = { [L in keyof typeof data]: keyof typeof data[L] }[keyof typeof data];
 const languages: Partial<Record<Cue, readonly string[]>>[] = Object.values(data);

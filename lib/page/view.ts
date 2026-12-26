@@ -23,6 +23,7 @@ const rules: Record<string, string> = {
 const actions: Record<string, string> = { fill: 'Rellena', ask: 'Pregunta', nothing: 'No rellena' };
 const whys: Record<string, string> = {
   agreed: 'los dos coinciden', rulesOnly: 'lo dicen las reglas', modelDisagrees: 'el modelo no está de acuerdo',
+  noCue: 'nada dice que sea un acceso y el modelo no lo confirma',
   modelProposes: 'lo propone el modelo', ruledOut: 'las reglas lo descartan', notEligible: 'no se puede rellenar',
   unclear: 'no está claro',
 };

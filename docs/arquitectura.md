@@ -116,15 +116,21 @@ contrato nativo a mano hasta generar los tipos desde Rust.
 
 `judge`, en `decision`, es el único sitio donde se juntan las reglas y el modelo, y lo
 que decide es lo que se rellena. El modelo corre dentro de la extensión, sin red. Si
-falta, falla o tarda más de 1,5 s, deciden las reglas.
+falta, falla o tarda más de 1,5 s, deciden las reglas y se pregunta si no hay ninguna pista.
 
 | Reglas | Modelo | Decisión |
 | --- | --- | --- |
-| rellenan | coincide, duda o falta | rellenar |
+| rellenan, con una pista de acceso | coincide, duda o falta | rellenar |
+| rellenan, sin ninguna pista | entrar, desde el 90 % | rellenar |
+| rellenan, sin ninguna pista | duda o falta | preguntar |
 | rellenan | otra cosa, desde el 90 % | preguntar |
 | solo usuario | cualquiera | preguntar |
 | descartan con una prueba firme | cualquiera | nada |
 | no reconocen nada, o solo hay indicios débiles | entrar, desde el 95 % | preguntar |
+
+Es una pista (`cue`) un título o un botón que dice entrar, o un `current-password`.
+Sin ella el formulario solo se parece a un acceso; puede estar en un idioma que las
+reglas no leen.
 
 Son indicios débiles un botón secundario de registro o recuperación
 (`secondaryAction`), un `new-password` en un formulario cuyo título o botón dice

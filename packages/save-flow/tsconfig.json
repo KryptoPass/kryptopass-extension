@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.package.json",
-  "compilerOptions": { "allowImportingTsExtensions": true, "skipLibCheck": true },
+  "compilerOptions": { "skipLibCheck": true },
   "include": ["src"]
 }

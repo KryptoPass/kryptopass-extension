@@ -1,10 +1,10 @@
 import { limits, type Field, type Group, type HeuristicsInput } from '@kryptopass/page-messages';
-import type { Intent, Reason, Role, Target, Verdict } from './verdict';
+import type { Intent, Reason, Role, Target, Verdict } from './verdict.ts';
 import {
   aside, change, code, codeWord, confirmation, email, forgot, login, loginButton, loginOnly, newsletter,
   newPassword, notAccount, notCode, otpLabel, phone, profile, recover, replaces, secretWord, signup, user, words,
-} from './words';
-export type { Intent, Reason, Role, Target, Verdict } from './verdict';
+} from './words.ts';
+export type { Intent, Reason, Role, Target, Verdict } from './verdict.ts';
 
 function signIn(text: string): boolean {
   const label = words(text);
@@ -183,7 +183,7 @@ function interpret(group: Group, manual: boolean): Verdict {
   const inferred = visible.length === 2 && identifier?.field.type === 'text'
     && !identifier.role && secret?.role === 'password'
     && identifier.field.autocomplete.every((token) => token === 'off')
-    && (proven || group.actions.some((action) => loginButton.test(words(action))));
+    && (proven || offersLogin);
   if (inferred) identifier.role = 'username';
   // Beside a password, "verification code" often means an image CAPTCHA.
   if (password) {
@@ -232,7 +232,7 @@ function interpret(group: Group, manual: boolean): Verdict {
   if (codes.length && !password) return abstain(id, 'conflictingSignals');
   const target = (s: typeof first): Target => ({ refs: [s.field.ref], role: s.role! });
   return {
-    kind: 'match', intent: 'login', group: id,
+    kind: 'match', intent: 'login', group: id, cue: proven || offersLogin,
     reasons: [account?.mail && !account.username && !password
       ? loginHeading ? 'heading' : 'action' : reason],
     targets: [target(first), ...eligible.slice(1).map(target)],

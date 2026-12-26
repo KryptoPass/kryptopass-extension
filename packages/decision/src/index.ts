@@ -2,7 +2,8 @@ import type { Opinion, Purpose } from '@kryptopass/form-model';
 import { classify, type Intent, type Reason as RuleReason, type Target, type Verdict } from '@kryptopass/heuristics';
 import type { Group, HeuristicsInput } from '@kryptopass/page-messages';
 
-/** How sure the model must be to stop the rules, and to propose on its own. */
+/** How sure the model must be to stop the rules or to back a form without any
+ * cue, and to propose on its own. */
 const BRAKE = 0.9;
 const PROPOSE = 0.95;
 const FIELD = 0.8;
@@ -14,7 +15,7 @@ const FORMS = 4;
 type Targets = readonly [Target, ...Target[]];
 export type Why =
   | 'agreed' | 'rulesOnly'
-  | 'modelDisagrees' | 'modelProposes'
+  | 'modelDisagrees' | 'modelProposes' | 'noCue'
   | 'ruledOut' | 'notEligible' | 'unclear';
 /** `ask` always shows the user what will be filled before anything is given. */
 export type Decision = Readonly<{ purpose: Intent; why: Why }> & (
@@ -59,7 +60,7 @@ function proposed(group: Group, opinion: Opinion): Targets | undefined {
 
 /** The only place where the rules and the model meet. The model can stop a fill
  * or propose one, but it never fills by itself nor against what the rules rule
- * out. Without the model, the rules decide as always. */
+ * out. Without the model, the rules decide, and ask if no cue supports them. */
 export function resolve(group: Group, verdict: Verdict, opinion: Opinion | null): Decision {
   const best = opinion?.purposes[0];
   const seen = best && intents[best.is];
@@ -75,6 +76,11 @@ export function resolve(group: Group, verdict: Verdict, opinion: Opinion | null)
       return { action: 'ask', purpose: seen, why: 'modelDisagrees', targets };
     }
     if (verdict.kind === 'offerUsername') return { action: 'ask', purpose, why: 'unclear', targets };
+    // It only looks like a sign-in, maybe in a language that the rules cannot
+    // read: without somebody else to back it, ask.
+    if (verdict.intent === 'login' && !verdict.cue && !(best && seen === 'login' && best.confidence >= BRAKE)) {
+      return { action: 'ask', purpose, why: 'noCue', targets };
+    }
     return { action: 'fill', purpose, why: seen === purpose ? 'agreed' : 'rulesOnly', targets };
   }
   const { intent, reasons } = verdict;
@@ -144,5 +150,5 @@ function carry(group: number, verdict: Verdict, decision: Decision, opinions: re
   const reasons = ['insufficientEvidence'] as const;
   return { decision, opinions, asks: true, verdict: targets.length === 1 && first.role === 'username'
     ? { kind: 'offerUsername', intent: 'uncertain', group, reasons, candidate: { role: 'username', refs: first.refs } }
-    : { kind: 'match', intent: 'login', group, reasons, targets } };
+    : { kind: 'match', intent: 'login', group, cue: false, reasons, targets } };
 }

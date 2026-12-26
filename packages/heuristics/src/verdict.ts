@@ -15,7 +15,8 @@ export type Verdict = Readonly<{
   | { kind: 'abstain'; intent: Intent; group: number | null }
   | { kind: 'offerUsername'; intent: 'uncertain'; group: number;
       candidate: Target<'username'> }
-  | { kind: 'match'; intent: 'login'; group: number;
+  /** `cue`: something says that it is a sign-in, not just that it looks like one. */
+  | { kind: 'match'; intent: 'login'; group: number; cue: boolean;
       targets: readonly [Target, ...Target[]] }
   | { kind: 'match'; intent: 'verification'; group: number;
       targets: readonly [Target<'oneTimeCode'>] }
