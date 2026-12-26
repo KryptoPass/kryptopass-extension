@@ -24,8 +24,13 @@ const actions: Record<string, string> = { fill: 'Rellena', ask: 'Pregunta', noth
 const whys: Record<string, string> = {
   agreed: 'los dos coinciden', rulesOnly: 'lo dicen las reglas', modelDisagrees: 'el modelo no está de acuerdo',
   noCue: 'nada dice que sea un acceso y el modelo no lo confirma',
-  modelProposes: 'lo propone el modelo', ruledOut: 'las reglas lo descartan', notEligible: 'no se puede rellenar',
+  modelOnly: 'lo dice el modelo', pageDenies: 'el modelo lo dice, pero la página declara otra cosa',
+  modelProposes: 'lo propone el modelo', ruledOut: 'el modelo ve otra cosa', notEligible: 'no se puede rellenar',
   unclear: 'no está claro',
+};
+const flows: Record<string, string> = {
+  signIn: 'iniciar sesión', code: 'código', create: 'crear cuenta', changePassword: 'cambiar contraseña',
+  setPassword: 'contraseña nueva', recover: 'recuperar', profile: 'datos personales',
 };
 const targets: Record<string, string> = { username: 'usuario', password: 'contraseña', oneTimeCode: 'código' };
 const colors: Record<string, string> = { fill: '#1a7f37', ask: '#9a6700', nothing: '#57606a' };
@@ -86,6 +91,7 @@ export function view(): void {
     const gives = decision.action === 'nothing' ? '' : `: ${decision.targets.map(({ role }) => targets[role]).join(' y ')}`;
     const text = [
       `Decisión: ${actions[decision.action]}${gives} · ${whys[decision.why]}`,
+      `Flujo: ${form.reading.flow ? flows[form.reading.flow] : 'ninguno'} · ${form.reading.sure ? 'seguro' : 'dudoso'}`,
       `Modelo: ${form.opinion.purposes.slice(0, 3).map(({ is, confidence }) => `${purposes[is]} ${percent(confidence)}`).join(' · ')}`,
       `Reglas: ${rules[form.verdict.kind]} · ${form.verdict.intent} · ${form.verdict.reasons.join(', ')}`,
       '', 'Lo que lee el modelo:', ...form.text,

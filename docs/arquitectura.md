@@ -154,31 +154,40 @@ que decide es lo que se rellena. `decision` define qué debe contestar un modelo
 devuelva lo mismo. El modelo corre dentro de la extensión, sin red. Si
 falta, falla o tarda más de 1,5 s, deciden las reglas y se pregunta si no hay ninguna pista.
 
-| Reglas | Modelo | Decisión |
+**Zap decide y las reglas son su arnés.** Las reglas aportan lo que la página declara y
+deciden cuando Zap duda o falta.
+
+| Zap | Reglas | Decisión |
 | --- | --- | --- |
-| rellenan, con una pista de acceso | coincide, duda o falta | rellenar |
-| rellenan, sin ninguna pista | entrar, desde el 90 % | rellenar |
-| rellenan, sin ninguna pista | duda o falta | preguntar |
-| rellenan | otra cosa, desde el 90 % | preguntar |
-| solo usuario | cualquiera | preguntar |
-| descartan con una prueba firme | cualquiera | nada |
-| no reconocen nada, o solo hay indicios débiles | entrar, desde el 95 % | preguntar |
+| entrar, desde el 90 % | coinciden, dudan u opinan otra cosa | rellenar |
+| entrar, desde el 90 % | la página declara otra cosa (`facts`) | preguntar |
+| entrar, menos del 90 % | no reconocen un acceso | preguntar |
+| otra cosa, desde el 90 % | rellenarían | preguntar |
+| otra cosa, desde el 90 % | no reconocen un acceso | nada |
+| duda o falta | rellenan, con una pista de acceso | rellenar |
+| duda o falta | rellenan, sin ninguna pista | preguntar |
+| duda o falta | no reconocen un acceso | nada |
 
 Es una pista (`cue`) un título o un botón que dice entrar, o un `current-password`.
 Sin ella el formulario solo se parece a un acceso; puede estar en un idioma que las
 reglas no leen.
 
-Son indicios débiles un botón secundario de registro o recuperación
-(`secondaryAction`), un `new-password` en un formulario cuyo título o botón dice
-entrar (`doubtfulDeclaration`) y una segunda contraseña escondida (`hiddenPassword`). El modelo solo propone si los campos también están
-claros: ninguno puede parecer una contraseña nueva. Nunca rellena sin confirmación
-ni elige sitio o cuenta.
+El arnés no es opinable:
+- Un campo con un 20 % o más de ser contraseña nueva nunca recibe la guardada por
+  decisión de Zap.
+- Un `new-password` declarado, varias contraseñas o un formulario cortado: se pregunta.
+- Sin un campo donde escribir, no se rellena.
+- Zap no elige sitio ni cuenta, y antes de escribir se vuelve a leer y a decidir.
+
+`understand` lee además qué pide la página, aunque no se vaya a rellenar: operación,
+flujo y contenido de cada campo. Cada flujo nuevo parte de esa lectura, y uno que
+genere o cambie una contraseña exige que sea segura (`sure`).
 
 **Preguntar** abre siempre el panel de cuentas, aunque esa cuenta ya pudiera entrar
 sola: `Start` va con `change`, o con `guess` si solo se pide el usuario. Tras elegir se
 vuelve a leer y a decidir; si el resultado cambió, no se escribe. En los pasos que
-siguen solos no se puede preguntar: ahí el modelo no propone, y solo frena si ve un
-registro o un cambio de contraseña.
+siguen solos no se puede preguntar: Zap rellena solo si está seguro, y frena si está
+seguro de que es otra cosa.
 
 `save.content` avisa (`near`) cuando el foco entra en un campo de acceso, para tener el
 modelo cargado antes del gesto. El aviso no lleva datos. En las ventanas privadas no

@@ -48,6 +48,35 @@ test('the model still stops a form that says it is a sign-in', async () => {
   assert.equal((await decide(form('Iniciar sesión'), says('payment', 0.95))).why, 'modelDisagrees');
 });
 
+/** The model also says where the user and the password go. */
+const located = (confidence: number, newPassword = 0): Opinion => ({
+  purposes: [{ is: 'login', confidence }],
+  fields: [{ ref: 1, is: 'email', confidence: 0.95, newPassword: 0 }, { ref: 2, is: 'currentPassword', confidence: 0.95, newPassword }],
+});
+
+test('the model leads: sure of a sign-in, it fills against the opinion of the rules', async () => {
+  assert.deepEqual(await decide(form('Crear cuenta'), located(0.95)), { action: 'fill', why: 'modelOnly', asks: false, kind: 'match' });
+  assert.equal((await decide(form('Crear cuenta'), located(0.7))).action, 'ask');
+  assert.equal((await decide(form('Crear cuenta'), null)).action, 'nothing');
+});
+
+test('it asks if the page itself declares a new password', async () => {
+  assert.deepEqual(await decide(form('Entrar', ['new-password']), located(0.99)), { action: 'ask', why: 'pageDenies', asks: true, kind: 'match' });
+});
+
+test('the saved password never goes where the model sees a chance of a new one', async () => {
+  assert.equal((await decide(form('Crear cuenta'), located(0.99, 0.2))).action, 'nothing');
+});
+
+test('in the steps that follow by themselves the model fills only if it is sure, and stops the rest', async () => {
+  const auto = async (submit: string, opinion: Opinion) => (await decide(form(submit), opinion, false)).kind;
+  assert.equal(await auto('Crear cuenta', located(0.95)), 'match');
+  assert.equal(await auto('Crear cuenta', located(0.8)), 'abstain');
+  for (const purpose of ['signup', 'recovery', 'payment'] as const) {
+    assert.equal(await auto('Entrar', says(purpose, 0.95)), 'abstain');
+  }
+});
+
 test('the steps that follow by themselves never ask', async () => {
   const step = await decide(form('Załóż konto'), null, false);
   assert.deepEqual([step.asks, step.kind], [false, 'match']);

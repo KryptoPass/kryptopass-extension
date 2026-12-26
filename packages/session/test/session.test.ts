@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Intent, Role, Target, Verdict } from '@kryptopass/heuristics';
-import { asked, complete, decide, record, restore, type Session } from '../src/index.ts';
+import type { Role, Target, Verdict } from '@kryptopass/heuristics';
+import { complete, decide, record, restore, type Session } from '../src/index.ts';
 
 const now = 1_000;
 const at = { origin: 'https://example.org', documentId: 'first', step: 1 };
@@ -54,11 +54,4 @@ test('remembers what was done, and nothing about the page', () => {
   assert.deepEqual(restore(structuredClone(session), now), session);
   assert.equal(restore({ ...session, given: all }, now), undefined);
   assert.equal(restore({ ...session, given: ['card'] }, now), undefined);
-});
-
-test('reads the operation from the page', () => {
-  const of = (intent: Intent) => asked({ kind: 'abstain', intent, group: 1, reasons: ['conflictingSignals'] }).operation;
-  assert.deepEqual((['signup', 'passwordChange', 'recovery', 'other', 'uncertain'] as const).map(of),
-    ['create', 'update', 'update', null, null]);
-  assert.equal(asked(page(['username'])).operation, 'signIn');
 });

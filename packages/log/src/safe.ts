@@ -1,7 +1,7 @@
 /** Everything that may be noted about an event, besides its name. */
 const keys = [
   'tab', 'step', 'ms', 'count', 'forms', 'confidence', 'asks', 'sure', 'action', 'why', 'purpose', 'rules',
-  'model', 'plan', 'fields', 'operation', 'gesture', 'request', 'answer', 'reason', 'user', 'follows',
+  'model', 'plan', 'fields', 'operation', 'flow', 'holds', 'gesture', 'request', 'answer', 'reason', 'user', 'follows',
 ] as const;
 type Key = typeof keys[number];
 const known: ReadonlySet<string> = new Set(keys);

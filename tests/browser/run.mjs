@@ -47,6 +47,12 @@ async function told(file, least = 0) {
   }
 }
 
+/** The flow of each form that was read, from the log. */
+async function flows(context) {
+  const { log = [] } = await context.serviceWorkers()[0].evaluate(() => chrome.storage.session.get('log'));
+  return log.filter(({ what }) => what === 'planned').map(({ fields }) => fields.flow);
+}
+
 /** The same as a click on the icon, which a page of the browser cannot do. */
 async function gesture(context, person) {
   await person.page.bringToFront();
@@ -77,7 +83,7 @@ async function attempt(act, sites) {
     if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker');
     const world = { context, extension, person: async () => new Person(await context.newPage(), sites),
       gesture: (person) => gesture(context, person), asked: (least) => told(log, least),
-      hold: () => writeFile(join(profile, 'hold'), ''), sleep: () => sleep(world) };
+      flows: () => flows(context), hold: () => writeFile(join(profile, 'hold'), ''), sleep: () => sleep(world) };
     const seen = await act(new Person(context.pages()[0], sites), world);
     if (seen !== undefined) {
       await checkLog(context, [EMAIL, PASSWORD, 'localhost', 'http']);

@@ -1,22 +1,20 @@
 import { classify, type Intent, type Reason as RuleReason, type Target, type Verdict } from '@kryptopass/heuristics';
 import type { Group, HeuristicsInput } from '@kryptopass/page-messages';
 import type { Opinion, Purpose } from './opinion.ts';
+import { NEW_PASSWORD, understand, type Reading } from './reading.ts';
+export { understand, type Content, type Flow, type Reading } from './reading.ts';
 export type { FieldRole, Guess, Opinion, Purpose } from './opinion.ts';
 
-/** How sure the model must be to stop the rules or to back a form without any
- * cue, and to propose on its own. */
-const BRAKE = 0.9;
-const PROPOSE = 0.95;
+/** How sure the model must be to decide alone, and to propose when it does not. */
+const LEAD = 0.9;
 const FIELD = 0.8;
-/** Even a small chance of a new password is enough not to give the saved one. */
-const NEW_PASSWORD = 0.2;
 /** Forms read when the rules recognize none of them. */
 const FORMS = 4;
 
 type Targets = readonly [Target, ...Target[]];
 export type Why =
-  | 'agreed' | 'rulesOnly'
-  | 'modelDisagrees' | 'modelProposes' | 'noCue'
+  | 'agreed' | 'modelOnly' | 'rulesOnly'
+  | 'modelDisagrees' | 'modelProposes' | 'pageDenies' | 'noCue'
   | 'ruledOut' | 'notEligible' | 'unclear';
 /** `ask` always shows the user what will be filled before anything is given. */
 export type Decision = Readonly<{ purpose: Intent; why: Why }> & (
@@ -30,10 +28,10 @@ const intents: Record<Purpose, Intent> = {
   contact: 'other', search: 'other', other: 'other',
 };
 
-/** The rules did not recognize the form, but found nothing firm against it. */
-const open: ReadonlySet<RuleReason> = new Set([
-  'insufficientEvidence', 'ambiguousField', 'emailOnly', 'secondaryAction', 'doubtfulDeclaration', 'hiddenPassword',
-]);
+/** What the rules read in the page itself, and is no matter of opinion. */
+const facts: ReadonlySet<RuleReason> = new Set(['newPassword', 'doubtfulDeclaration', 'multiplePasswords', 'truncatedGroup']);
+/** There is nowhere to write, whatever the form is for. */
+const closed: ReadonlySet<RuleReason> = new Set(['ineligibleField', 'filledFields']);
 
 /** Where the model would put a user and a password. Nothing if it is not clear. */
 function proposed(group: Group, opinion: Opinion): Targets | undefined {
@@ -59,40 +57,41 @@ function proposed(group: Group, opinion: Opinion): Targets | undefined {
   return first && [first, ...rest];
 }
 
-/** The only place where the rules and the model meet. The model can stop a fill
- * or propose one, but it never fills by itself nor against what the rules rule
- * out. Without the model, the rules decide, and ask if no cue supports them. */
+/** The only place where the rules and the model meet. The model leads: if it is
+ * sure, the rules only add what the page states against it, and then the user
+ * is asked. They decide where the model doubts or is missing. */
 export function resolve(group: Group, verdict: Verdict, opinion: Opinion | null): Decision {
   const best = opinion?.purposes[0];
   const seen = best && intents[best.is];
-  if (verdict.kind !== 'abstain') {
+  const leads = best !== undefined && best.confidence >= LEAD;
+  const known: Targets | undefined = verdict.kind === 'match' ? verdict.targets
+    : verdict.kind === 'offerUsername' ? [verdict.candidate] : undefined;
+  if (opinion && seen === 'login' && !(verdict.kind === 'match' && verdict.intent === 'login')) {
+    const targets = known ?? (verdict.reasons.some((reason) => closed.has(reason)) ? undefined : proposed(group, opinion));
+    if (targets && !(verdict.kind === 'match' && verdict.intent === 'verification')) {
+      if (!leads) return { action: 'ask', purpose: 'login', why: 'modelProposes', targets };
+      return verdict.reasons.some((reason) => facts.has(reason))
+        ? { action: 'ask', purpose: 'login', why: 'pageDenies', targets }
+        : { action: 'fill', purpose: 'login', why: 'modelOnly', targets };
+    }
+  }
+  if (known) {
     const { intent: purpose } = verdict;
-    const targets: Targets = verdict.kind === 'match' ? verdict.targets : [verdict.candidate];
-    // The rules only saw a user: a sign-in confirms their doubt, not a conflict.
-    if (verdict.kind === 'offerUsername' && best && seen === 'login' && best.confidence >= PROPOSE) {
-      return { action: 'ask', purpose: 'login', why: 'modelProposes', targets };
-    }
     // A code is part of signing in: taking one for the other is no conflict.
-    if (best && seen && seen !== 'login' && seen !== 'verification' && best.confidence >= BRAKE) {
-      return { action: 'ask', purpose: seen, why: 'modelDisagrees', targets };
+    if (leads && seen && seen !== 'login' && seen !== 'verification') {
+      return { action: 'ask', purpose: seen, why: 'modelDisagrees', targets: known };
     }
-    if (verdict.kind === 'offerUsername') return { action: 'ask', purpose, why: 'unclear', targets };
+    if (verdict.kind === 'offerUsername') return { action: 'ask', purpose, why: 'unclear', targets: known };
     // It only looks like a sign-in, maybe in a language that the rules cannot
     // read: without somebody else to back it, ask.
-    if (verdict.intent === 'login' && !verdict.cue && !(best && seen === 'login' && best.confidence >= BRAKE)) {
-      return { action: 'ask', purpose, why: 'noCue', targets };
+    if (verdict.kind === 'match' && verdict.intent === 'login' && !verdict.cue && !(leads && seen === 'login')) {
+      return { action: 'ask', purpose, why: 'noCue', targets: known };
     }
-    return { action: 'fill', purpose, why: seen === purpose ? 'agreed' : 'rulesOnly', targets };
+    return { action: 'fill', purpose, why: seen === purpose ? 'agreed' : 'rulesOnly', targets: known };
   }
   const { intent, reasons } = verdict;
-  if (!reasons.every((reason) => open.has(reason))) {
-    return { action: 'nothing', purpose: intent, why: intent === 'uncertain' ? 'notEligible' : 'ruledOut' };
-  }
-  if (opinion && best && seen === 'login' && best.confidence >= PROPOSE) {
-    const targets = proposed(group, opinion);
-    if (targets) return { action: 'ask', purpose: 'login', why: 'modelProposes', targets };
-  }
-  return { action: 'nothing', purpose: best && seen && best.confidence >= BRAKE ? seen : intent, why: 'unclear' };
+  if (leads && seen && seen !== 'login') return { action: 'nothing', purpose: seen, why: 'ruledOut' };
+  return { action: 'nothing', purpose: intent, why: reasons.some((reason) => closed.has(reason)) ? 'notEligible' : 'unclear' };
 }
 
 /** `null` if the model is not available. */
@@ -100,24 +99,30 @@ export type Read = (group: Group) => Promise<Opinion | null>;
 export type Judgement = Readonly<{
   decision: Decision;
   opinions: readonly Opinion[];
+  /** What the page asks for, also when nothing can be filled. */
+  reading: Reading | null;
   /** What to carry out. Abstains whenever nothing can be filled. */
   verdict: Verdict;
   /** The user has to choose the account, even one allowed to go in alone. */
   asks: boolean;
 }>;
 
-/** The form of the page to act on. `manual` is for the user's gesture; in the
- * steps that follow by themselves nobody can be asked, so the model can only
- * stop them. */
+/** The form of the page to act on. `manual` is for the user's gesture. In the
+ * steps that follow by themselves nobody can be asked, so the model fills only
+ * what it is sure of. */
 export async function judge(input: HeuristicsInput, manual: boolean, read: Read): Promise<Judgement> {
   const verdict = classify(input, manual);
   const chosen = input.groups.find(({ id }) => id === verdict.group);
   if (chosen) {
     const opinion = await read(chosen);
-    return carry(chosen.id, verdict, resolve(chosen, verdict, opinion), opinion ? [opinion] : [], manual);
+    return {
+      ...carry(chosen.id, verdict, resolve(chosen, verdict, opinion), opinion ? [opinion] : [], manual),
+      reading: understand(chosen, verdict, opinion),
+    };
   }
   const opinions: Opinion[] = [];
   const proposals: { group: Group; decision: Decision }[] = [];
+  const readings: { group: Group; reading: Reading }[] = [];
   if (manual && verdict.reasons[0] === 'insufficientEvidence') {
     const shown = input.groups.filter(({ fields }) => fields.some(({ visible }) => visible));
     shown.sort((a, b) => Number(focused(b)) - Number(focused(a)));
@@ -125,31 +130,36 @@ export async function judge(input: HeuristicsInput, manual: boolean, read: Read)
       const opinion = await read(group);
       if (!opinion) break;
       opinions.push(opinion);
-      const decision = resolve(group, classify({ groups: [group], incomplete: false }, manual), opinion);
-      if (decision.action === 'ask') proposals.push({ group, decision });
+      const own = classify({ groups: [group], incomplete: false }, manual);
+      const decision = resolve(group, own, opinion);
+      const reading = understand(group, own, opinion);
+      if (reading.flow) readings.push({ group, reading });
+      if (decision.action !== 'nothing') proposals.push({ group, decision });
     }
   }
-  const only = proposals.length === 1 ? proposals[0] : proposals.find(({ group }) => focused(group));
-  if (only) return carry(only.group.id, verdict, only.decision, opinions, manual);
-  return { verdict, asks: false, opinions, decision: { action: 'nothing', purpose: verdict.intent, why: 'unclear' } };
+  const only = pick(proposals);
+  const reading = (only ? readings.find(({ group }) => group === only.group) : pick(readings))?.reading ?? null;
+  if (only) return { ...carry(only.group.id, verdict, only.decision, opinions, manual), reading };
+  return { reading, verdict, asks: false, opinions, decision: { action: 'nothing', purpose: verdict.intent, why: 'unclear' } };
 }
 
 const focused = (group: Group) => group.fields.some((field) => field.focused);
+/** The only one, or the one the user is in. */
+const pick = <T extends { group: Group }>(all: readonly T[]) =>
+  all.length === 1 ? all[0] : all.find(({ group }) => focused(group));
 
 function carry(group: number, verdict: Verdict, decision: Decision, opinions: readonly Opinion[],
-  manual: boolean): Judgement {
-  if (!manual) {
-    const stops = decision.why === 'modelDisagrees'
-      && (decision.purpose === 'signup' || decision.purpose === 'passwordChange');
-    return { decision, opinions, asks: false, verdict: stops
+  manual: boolean): Omit<Judgement, 'reading'> {
+  if (!manual && decision.action === 'ask') {
+    return { decision, opinions, asks: false, verdict: decision.why === 'modelDisagrees'
       ? { kind: 'abstain', intent: decision.purpose, group, reasons: ['conflictingSignals'] } : verdict };
   }
-  if (decision.action !== 'ask') return { decision, opinions, verdict, asks: false };
-  if (verdict.kind !== 'abstain') return { decision, opinions, verdict, asks: true };
+  const asks = decision.action === 'ask';
+  if (decision.action === 'nothing' || verdict.kind === 'match') return { decision, opinions, verdict, asks };
   const { targets } = decision;
   const [first] = targets;
   const reasons = ['insufficientEvidence'] as const;
-  return { decision, opinions, asks: true, verdict: targets.length === 1 && first.role === 'username'
+  return { decision, opinions, asks, verdict: asks && targets.length === 1 && first.role === 'username'
     ? { kind: 'offerUsername', intent: 'uncertain', group, reasons, candidate: { role: 'username', refs: first.refs } }
     : { kind: 'match', intent: 'login', group, cue: false, reasons, targets } };
 }

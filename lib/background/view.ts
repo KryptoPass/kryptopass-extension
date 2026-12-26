@@ -1,12 +1,12 @@
 import { browser } from 'wxt/browser';
-import { resolve, type Decision, type Opinion } from '@kryptopass/decision';
+import { resolve, understand, type Decision, type Opinion, type Reading } from '@kryptopass/decision';
 import { classify, type Verdict } from '@kryptopass/heuristics';
 import { readPageMessage } from '@kryptopass/page-messages';
 import { explain } from '@kryptopass/zap';
 import { read } from './zap';
 
 /** Only for the `view` build: what the model and the rules say of each form, and what both would do. */
-export type Seen = Readonly<{ id: number; opinion: Opinion; verdict: Verdict; decision: Decision; text: readonly string[] }>;
+export type Seen = Readonly<{ id: number; opinion: Opinion; verdict: Verdict; decision: Decision; reading: Reading; text: readonly string[] }>;
 export type Answer = Readonly<{ capture: number; ms: number; incomplete: boolean; forms: readonly Seen[]; error?: string }>;
 
 const size = (text: string) => new TextEncoder().encode(text).length;
@@ -27,7 +27,8 @@ export function showOpinions(): void {
           if (!group.fields.some(({ visible }) => visible)) continue;
           const verdict = classify({ groups: [group], incomplete: input.incomplete }, true);
           const opinion = await read(group, path);
-          forms.push({ id: group.id, opinion, verdict, decision: resolve(group, verdict, opinion), text: explain(group, path) });
+          forms.push({ id: group.id, opinion, verdict, decision: resolve(group, verdict, opinion),
+            reading: understand(group, verdict, opinion), text: explain(group, path) });
         }
       } catch (problem) {
         error = problem instanceof Error ? problem.message : 'unknown';

@@ -8,6 +8,7 @@
   "scripts": { "typecheck": "tsc --noEmit", "test": "node --test" },
   "dependencies": {
     "@kryptopass/heuristics": "workspace:*",
+    "@kryptopass/operation": "workspace:*",
     "@kryptopass/page-messages": "workspace:*"
   }
 }

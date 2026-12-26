@@ -1,7 +1,6 @@
 import type { Role, Target, Verdict } from '@kryptopass/heuristics';
 import { valuesOf } from '@kryptopass/operation';
 import { asked } from './asked.ts';
-export { asked, type Asked } from './asked.ts';
 
 const lifetime = 120_000;
 /** Only a sign-in gives anything yet, by itself or one piece of it. */
@@ -51,7 +50,7 @@ export function decide(previous: Session | undefined, at: Location, verdict: Ver
           targets: [verdict.candidate] };
   }
   if (verdict.kind === 'match') {
-    const targets = pending(asked(verdict).targets, previous);
+    const targets = pending(asked(verdict), previous);
     const has = (list: readonly number[]) => ({ refs }: Target) => refs.some((ref) => list.includes(ref));
     // A typed username tells which account it is; a typed secret is about to
     // be lost, so the user chooses what replaces it.

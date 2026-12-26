@@ -43,8 +43,21 @@ const once = Object.entries(table).map(([path, expected]) => [`gesto en ${path}`
     return { page, again: await seen(), asked: all };
   }]);
 
+const reads = Object.entries({
+  'login.html': 'signIn', 'registro.html': 'create', 'cambiar.html': 'changePassword', 'recuperar.html': 'recover',
+  'codigo.html': 'code', 'boletin.html': 'none',
+}).map(([path, flow]) => [`flujo de ${path}`, [flow], async (me, { gesture, asked, flows }) => {
+  await me.open(path);
+  await wait(1500);
+  await gesture(me);
+  await asked(1);
+  await wait(600);
+  return flows();
+}]);
+
 export const fills = [
   ...once,
+  ...reads,
   ['dos gestos seguidos', { page: [ALIAS, PASSWORD], sane: true }, async (me, { gesture, asked }) => {
     await me.open('login.html');
     await Promise.all([gesture(me), gesture(me)]);

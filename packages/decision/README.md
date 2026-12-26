@@ -10,6 +10,53 @@ deciden las reglas, y se pregunta si no hay ninguna pista de acceso.
 Son funciones puras: no conocen el navegador, el sitio ni las cuentas. La tabla de
 decisiones está en `docs/arquitectura.md`.
 
+## Qué pide la página
+
+`understand` (`src/reading.ts`) junta las reglas y el modelo y devuelve una `Reading`: la
+operación, el flujo, qué hay en cada campo y si es seguro. No decide si se rellena: eso
+sigue en `resolve`, y hoy solo se rellenan `signIn` y `code`.
+
+| Flujo | Operación | Cuándo |
+| --- | --- | --- |
+| `signIn` | iniciar sesión | |
+| `create` | crear cuenta | |
+| `changePassword` | actualizar | pide la actual y la nueva |
+| `setPassword` | actualizar | solo la nueva: el sitio ya sabe quién es |
+| `recover` | actualizar | solo de quién es la contraseña olvidada |
+| `code` | la página no la dice | solo un código |
+| `profile` | ninguna | dirección o tarjeta, sin cuenta |
+
+Es segura (`sure`) si las reglas y el modelo coinciden, o si el modelo pasa del 90 % y las
+reglas no ven otra operación. Sin modelo nunca lo es.
+
+Medido el 2026-12-26 con 483 formularios etiquetados. Aciertos de los que dice cada uno:
+
+| Operación | Con el modelo | Con el modelo, segura | Solo reglas |
+| --- | --- | --- | --- |
+| Iniciar sesión, de 244 | 238 de 245 | 224 de 229 | 214 de 221 |
+| Crear cuenta, de 117 | 105 de 124 | 91 de 95 | 97 de 139 |
+| Actualizar, de 23 | 22 de 25 | 18 de 20 | 18 de 29 |
+
+En los campos de contraseña, el modelo toma por nueva 1 de 189 en los accesos y reconoce
+145 de 150 en los registros (umbral del 20 %). Falta medir de verdad el cambio de
+contraseña: solo hay un formulario etiquetado y ninguno de recuperar con contraseña nueva.
+
+## Zap primero (2026-12-26)
+
+Antes decidían las reglas y el modelo frenaba o proponía. Con 483 formularios, de ellos
+246 accesos o códigos, tras un gesto:
+
+| | Reglas primero | Zap primero |
+| --- | --- | --- |
+| Accesos que rellena | 212 | 227 |
+| Accesos que pregunta | 15 | 8 |
+| Accesos que deja | 19 | 11 |
+| Rellena sin ser acceso | 2 | 2 |
+| Pregunta sin ser acceso | 5 | 9 |
+
+Sin el modelo no cambia nada: 153 rellenados y 61 preguntados. Las reglas se ajustaron
+con parte de estas páginas, así que su cifra es optimista.
+
 ## Medida del 2026-12-24
 
 359 formularios etiquetados, 166 de ellos accesos. Comparado con las reglas solas:

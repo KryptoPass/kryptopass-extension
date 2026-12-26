@@ -13,7 +13,6 @@
     "@kryptopass/connection": "workspace:*",
     "@kryptopass/decision": "workspace:*",
     "@kryptopass/heuristics": "workspace:*",
-    "@kryptopass/operation": "workspace:*",
     "@kryptopass/page-messages": "workspace:*",
     "@kryptopass/session": "workspace:*",
     "xstate": "^5.33.5"
