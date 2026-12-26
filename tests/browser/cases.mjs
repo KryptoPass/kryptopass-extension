@@ -1,9 +1,9 @@
 // What a person does in each page, and the account that KryptoPass must end up
 // offering to save: `null` if none.
 export const EMAIL = 'ana@example.org';
-const ALIAS = 'ana';
+export const ALIAS = 'ana';
 export const PASSWORD = 'inventada-123';
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** One tab and the hands on it. */
 export class Person {
@@ -42,7 +42,7 @@ export class Person {
 }
 
 /** Puts the service worker to sleep, as the browser does between two steps. */
-async function sleep({ context, extension }) {
+export async function sleep({ context, extension }) {
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extension}/manifest.json`);
   const session = await context.newCDPSession(page);

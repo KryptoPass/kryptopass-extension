@@ -1,13 +1,13 @@
 import { browser } from 'wxt/browser';
 import {
   readCommand, readPageMessage, readPageReply, readSaveMessage,
-  type Area, type Command, type SaveMessage, type Shown, type Snapshot, type Who, type Write,
+  type Area, type Command, type SaveMessage, type Who, type Write,
 } from '@kryptopass/page-messages';
 import type { Place } from '@kryptopass/connection';
+import type { Address, Page, Ready } from '@kryptopass/fill-flow';
 import { Fault } from './fault';
 
-export type Address = { tabId: number; documentId: string };
-export type Page = Address & { origin: string; path: string; snapshot: Snapshot };
+export type { Address, Page } from '@kryptopass/fill-flow';
 const pending = new Map<number, { documentId: string; page?: Page }>();
 const size = (text: string) => new TextEncoder().encode(text).length;
 
@@ -79,8 +79,6 @@ export async function scan(address: Address, manual = false): Promise<Page> {
     pending.delete(tabId);
   }
 }
-
-type Ready = { area: Area | null; shown: Shown };
 
 /** `undefined` if the fields changed. `who` says whose name to read. */
 export async function prepare(page: Page, refs: number[], who: Who = null): Promise<Ready | undefined> {

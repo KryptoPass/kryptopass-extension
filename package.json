@@ -15,6 +15,7 @@
   "dependencies": {
     "@kryptopass/connection": "workspace:*",
     "@kryptopass/decision": "workspace:*",
+    "@kryptopass/fill-flow": "workspace:*",
     "@kryptopass/heuristics": "workspace:*",
     "@kryptopass/log": "workspace:*",
     "@kryptopass/page-messages": "workspace:*",

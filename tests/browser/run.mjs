@@ -1,11 +1,12 @@
 // Runs the built extension in Chromium, one new profile per case, with a host
-// that only takes notes. Usage: node tests/browser/run.mjs [part of a name]
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+// that takes notes and gives an invented account. Usage: node tests/browser/run.mjs [part of a name]
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright-core';
-import { cases, EMAIL, PASSWORD, Person } from './cases.mjs';
+import { cases as saves, EMAIL, PASSWORD, Person, sleep } from './cases.mjs';
+import { fills } from './fills.mjs';
 import { serve } from './server.mjs';
 
 const built = process.env.KRYPTOPASS_TEST_EXTENSION ?? join(import.meta.dirname, '../../.output/chrome-mv3');
@@ -37,6 +38,25 @@ function standing(log) {
   return asked;
 }
 
+/** What the host was told, once there are as many as `least`. */
+async function told(file, least = 0) {
+  for (let left = 40; ; left--) {
+    const types = (await readFile(file, 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line).type);
+    if (types.length >= least || !left) return types;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** The same as a click on the icon, which a page of the browser cannot do. */
+async function gesture(context, person) {
+  await person.page.bringToFront();
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    chrome.action.onClicked.dispatch(tab);
+  });
+}
+
 async function attempt(act, sites) {
   const profile = await mkdtemp(join(tmpdir(), 'kryptopass-test-'));
   const log = join(profile, 'host.log');
@@ -51,12 +71,18 @@ async function attempt(act, sites) {
     context = await chromium.launchPersistentContext(profile, {
       executablePath, headless: false, env: { ...process.env, KRYPTOPASS_TEST_LOG: log },
       ignoreDefaultArgs: ['--disable-extensions'],
-      args: ['--headless=new', `--disable-extensions-except=${built}`, `--load-extension=${built}`],
+      args: ['--headless=new', `--disable-extensions-except=${copy}`, `--load-extension=${copy}`],
     });
     context.setDefaultTimeout(8000);
     if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker');
-    const world = { context, extension, person: async () => new Person(await context.newPage(), sites) };
-    await act(new Person(context.pages()[0], sites), world);
+    const world = { context, extension, person: async () => new Person(await context.newPage(), sites),
+      gesture: (person) => gesture(context, person), asked: (least) => told(log, least),
+      hold: () => writeFile(join(profile, 'hold'), ''), sleep: () => sleep(world) };
+    const seen = await act(new Person(context.pages()[0], sites), world);
+    if (seen !== undefined) {
+      await checkLog(context, [EMAIL, PASSWORD, 'localhost', 'http']);
+      return seen;
+    }
     await new Promise((resolve) => setTimeout(resolve, SETTLED_MS));
     await checkLog(context, [EMAIL, PASSWORD, 'localhost', 'http']);
     return standing(await readFile(log, 'utf8'));
@@ -72,8 +98,15 @@ await access(join(built, 'manifest.json')).catch(() => {
 await access(executablePath).catch(() => {
   throw new Error(`No Chromium in ${executablePath}. Set KRYPTOPASS_TEST_BROWSER or run: pnpm exec playwright-core install chromium`);
 });
+// Only a real gesture lets the extension into the page. This copy may always
+// enter the test pages, because no program can make that gesture.
+const copy = await mkdtemp(join(tmpdir(), 'kryptopass-extension-'));
+await cp(built, copy, { recursive: true });
+const manifest = JSON.parse(await readFile(join(copy, 'manifest.json'), 'utf8'));
+manifest.host_permissions = [...(manifest.host_permissions ?? []), 'http://localhost/*', 'http://*.localhost/*'];
+await writeFile(join(copy, 'manifest.json'), JSON.stringify(manifest));
 const sites = await serve();
-const queue = cases.filter(([name]) => name.includes(process.argv[2] ?? ''));
+const queue = [...fills, ...saves].filter(([name]) => name.includes(process.argv[2] ?? ''));
 const total = queue.length;
 let failed = 0;
 async function work() {
@@ -83,7 +116,7 @@ async function work() {
     try {
       const got = await attempt(act, sites);
       if (!isDeepStrictEqual(got, expected)) {
-        problem = `offered ${JSON.stringify(got)}, not ${JSON.stringify(expected)}`;
+        problem = `got ${JSON.stringify(got)}, not ${JSON.stringify(expected)}`;
       }
     } catch (error) {
       problem = error.message.split('\n').slice(0, 3).join(' ');
@@ -94,4 +127,5 @@ async function work() {
 }
 await Promise.all(Array.from({ length: Math.min(6, Math.ceil(availableParallelism() / 2)) }, work));
 console.log(`${total - failed} of ${total}`);
+await rm(copy, { recursive: true, force: true });
 process.exit(failed || !total ? 1 : 0);

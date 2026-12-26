@@ -15,7 +15,7 @@ lint:
     pnpm check
     cd host && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
-# Pruebas de los paquetes y casos de guardado en Chromium (tests/browser/README.md).
+# Pruebas de los paquetes y casos en Chromium (tests/browser/README.md).
 test: build
     pnpm test
     pnpm test:browser

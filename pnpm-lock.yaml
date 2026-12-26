@@ -18,6 +18,9 @@ importers:
       '@kryptopass/decision':
         specifier: workspace:*
         version: link:packages/decision
+      '@kryptopass/fill-flow':
+        specifier: workspace:*
+        version: link:packages/fill-flow
       '@kryptopass/heuristics':
         specifier: workspace:*
         version: link:packages/heuristics
@@ -72,6 +75,27 @@ importers:
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:../page-messages
+
+  packages/fill-flow:
+    dependencies:
+      '@kryptopass/connection':
+        specifier: workspace:*
+        version: link:../connection
+      '@kryptopass/decision':
+        specifier: workspace:*
+        version: link:../decision
+      '@kryptopass/heuristics':
+        specifier: workspace:*
+        version: link:../heuristics
+      '@kryptopass/page-messages':
+        specifier: workspace:*
+        version: link:../page-messages
+      '@kryptopass/session':
+        specifier: workspace:*
+        version: link:../session
+      xstate:
+        specifier: ^5.33.5
+        version: 5.33.5
 
   packages/heuristics:
     dependencies:

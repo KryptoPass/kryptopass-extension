@@ -1,7 +1,7 @@
 # Arquitectura
 
 El prototipo ya separa `page-messages`, `page-parser`, `heuristics`, `session`,
-`connection`, `zap`, `decision`, `submission`, `save-flow` y `log`. El resto de los paquetes describe el objetivo.
+`connection`, `zap`, `decision`, `submission`, `fill-flow`, `save-flow` y `log`. El resto de los paquetes describe el objetivo.
 Primero se divide por **confianza** y después por **responsabilidad**.
 
 ## Zonas
@@ -36,6 +36,7 @@ además hacerse pasar por él.
 | `heuristics` | extensión | Datos → qué es cada campo y si se rellena, con el motivo |
 | `site-support` | extensión | Excepciones por aplicación web |
 | `session` | extensión | Gesto, caducidad y qué se entregó ya |
+| `fill-flow` | extensión | Gesto o paso nuevo → preguntar, comprobar y escribir |
 | `save-flow` | extensión | Acceso enviado → cuándo ofrecer guardarlo |
 | `connection` | extensión | Puerto nativo, validación de respuestas y errores |
 | `log` | extensión | Qué ha pasado y por qué, sin datos del usuario ni del sitio |
