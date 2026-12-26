@@ -58,6 +58,16 @@ const reads = Object.entries({
 export const fills = [
   ...once,
   ...reads,
+  ['un acceso dudoso solo se pregunta una vez', ['change', 'login'], async (me, { gesture, gestures }) => {
+    for (let visit = 0; visit < 2; visit++) {
+      await me.open('dudoso.html');
+      await wait(300);
+      await gesture(me);
+      await holds(me, [ALIAS, PASSWORD]);
+      await wait(400);
+    }
+    return gestures();
+  }],
   ['dos gestos seguidos', { page: [ALIAS, PASSWORD], sane: true }, async (me, { gesture, asked }) => {
     await me.open('login.html');
     await Promise.all([gesture(me), gesture(me)]);

@@ -12,7 +12,7 @@ export type Ready = { area: Area | null; shown: Shown };
 export type Told =
   | { what: 'unreadable'; error: unknown }
   | { what: 'decided'; judgement: Judgement; ms: number }
-  | { what: 'planned'; step: number; reading: Reading | null; follows: boolean; plan: 'stop' | 'wait' | 'request' | 'noFields' | 'filledFields';
+  | { what: 'planned'; step: number; reading: Reading | null; answered: boolean; follows: boolean; plan: 'stop' | 'wait' | 'request' | 'noFields' | 'filledFields';
       gesture?: 'login' | 'change' | 'guess'; fields?: readonly Role[] }
   | { what: 'userUnclear' }
   | { what: 'filled'; fields: readonly Role[] };
@@ -35,6 +35,9 @@ export type Ports = Readonly<{
   find(tabId: number): Promise<Session | undefined>;
   save(tabId: number, session: Session): Promise<void>;
   close(tabId: number): Promise<void>;
+  /** Whether the user already chose an account for this doubtful form. */
+  answered(origin: string, form: string): Promise<boolean>;
+  remember(origin: string, form: string): Promise<void>;
   now(): number;
   tell(tabId: number, told: Told): void;
 }>;

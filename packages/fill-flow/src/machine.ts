@@ -27,6 +27,8 @@ type Context = Input & {
   page?: Page;
   judgement?: Judgement;
   plan?: steps.Plan;
+  /** The form that the user is asked about, because it is not clear. */
+  doubt?: string;
   question?: steps.Question;
   delivery?: steps.Delivery;
   checked?: steps.Checked;
@@ -69,8 +71,8 @@ export const fillMachine = setup({
       await ports.save(tabId, plan.session);
       await ports.watch(page!, plan.session.until);
     }),
-    prepare: fromPromise(async ({ input: { ports, page, plan, judgement, previous } }: Step) =>
-      plan?.type === 'request' ? steps.prepare(ports, page!, plan, judgement!.asks, previous) : undefined),
+    prepare: fromPromise(async ({ input: { ports, page, plan, doubt, previous } }: Step) =>
+      plan?.type === 'request' ? steps.prepare(ports, page!, plan, doubt !== undefined, previous) : undefined),
     // Remove the prior state while Continue is outstanding. If the worker dies
     // mid-request, it cannot retry fields whose delivery is unknown.
     claim: fromPromise(({ input }: Step) => input.previous ? input.ports.close(input.tabId) : input.withdrawn()),
@@ -81,7 +83,7 @@ export const fillMachine = setup({
       const { session } = checked!;
       if (!complete(session)) await ports.save(tabId, session);
     }),
-    write: fromPromise(({ input }: Step) => steps.write(input.ports, input.checked!, input.delivery!.received)),
+    write: fromPromise(({ input }: Step) => steps.write(input.ports, input.checked!, input.delivery!.received, input.doubt)),
     watch: fromPromise(({ input }: Step) => input.ports.watch(input.page!, input.checked!.session.until)),
     notify: fromPromise(async ({ input, signal }: Step & { signal: AbortSignal }) => {
       await input.withdrawn();

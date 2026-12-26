@@ -2,7 +2,7 @@ import type { Request, Values } from '@kryptopass/connection';
 import { judge, type Judgement } from '@kryptopass/decision';
 import type { Role, Target, Verdict } from '@kryptopass/heuristics';
 import type { Who, Write } from '@kryptopass/page-messages';
-import { decide, record, type Session } from '@kryptopass/session';
+import { decide, record, shape, type Session } from '@kryptopass/session';
 import { Once, Refusal, type Page, type Ports, type Ready } from './ports.ts';
 
 /** Fields with text that is not ours. */
@@ -23,12 +23,17 @@ export async function read(ports: Ports, page: Page, previous: Session | undefin
   const judgement = await judge(page.snapshot.input, !previous, (group) => ports.consult(group, page.path));
   ports.tell(page.tabId, { what: 'decided', judgement, ms: performance.now() - started });
   const plan = planOf(page, judgement.verdict, previous, ports.now());
+  // The user's answer beats any doubt, but it only spares the question: what
+  // may be filled was decided without it.
+  const group = judgement.asks && page.snapshot.input.groups.find(({ id }) => id === judgement.verdict.group);
+  const form = group ? shape(group) : undefined;
+  const answered = form !== undefined && await ports.answered(page.origin, form).catch(() => false);
   ports.tell(page.tabId, {
     what: 'planned', step: page.snapshot.step, follows: Boolean(previous), plan: plan.type,
-    reading: judgement.reading,
+    reading: judgement.reading, answered,
     ...(plan.type === 'request' && { gesture: plan.gesture, fields: plan.targets.map(({ role }) => role) }),
   });
-  return { judgement, plan };
+  return { judgement, plan, doubt: answered ? undefined : form };
 }
 
 /** What will be asked, and how the page was when it was decided. */
@@ -145,8 +150,10 @@ export async function check(ports: Ports, page: Page, judgement: Judgement, ques
   return { page: checked.page, session, writes: new Once(writes) };
 }
 
-export async function write(ports: Ports, { page, session, writes }: Checked, fields: readonly Role[]): Promise<void> {
+export async function write(ports: Ports, { page, session, writes }: Checked, fields: readonly Role[],
+  doubt: string | undefined): Promise<void> {
   const list = writes.take() ?? [];
   if (list.length && !await ports.write(page, list, session.until)) throw new Refusal('writeFailed');
   ports.tell(page.tabId, { what: 'filled', fields });
+  if (doubt !== undefined && list.length) await ports.remember(page.origin, doubt).catch(() => {});
 }

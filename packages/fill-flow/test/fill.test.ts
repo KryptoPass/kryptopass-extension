@@ -15,9 +15,11 @@ const both = values({ username: 'ana', password: 'secret' });
 /** A tab that shows a form, and a KryptoPass that answers when told to. */
 function scene(overrides: Partial<Ports> = {}) {
   const log: string[] = [];
+  const gestures: string[] = [];
   const sessions = new Map<number, Session>();
   const page = { documentId: 'first', step: 1, submit: 'Entrar', fields: [user, password] };
   const clock = { now: 1_000 };
+  const answers = new Set<string>();
   let answer: ((reply: Reply | undefined) => void) | undefined;
   const flows = new FillFlows({
     inject: async (tabId) => ({ tabId, documentId: page.documentId }),
@@ -40,6 +42,7 @@ function scene(overrides: Partial<Ports> = {}) {
     ask: (request: Request, signal) => {
       const { type } = request;
       log.push(type === 'notice' ? `notice ${request.reason}` : type);
+      if (type === 'start') gestures.push(request.gesture);
       if (type !== 'start' && type !== 'continue') return Promise.resolve({ type: 'done' });
       return new Promise((resolve) => {
         answer = resolve;
@@ -49,12 +52,14 @@ function scene(overrides: Partial<Ports> = {}) {
     find: async (tabId) => sessions.get(tabId),
     save: async (tabId, session) => { log.push('save'); sessions.set(tabId, session); },
     close: async (tabId) => { sessions.delete(tabId); },
+    answered: async (site, form) => answers.has(site + form),
+    remember: async (site, form) => { answers.add(site + form); },
     now: () => clock.now,
     tell: () => {},
     ...overrides,
   });
   return {
-    flows, log, page, sessions, clock,
+    flows, log, gestures, page, sessions, clock,
     reply: async (reply: Reply | undefined) => { await settle(); answer!(reply); },
   };
 }
@@ -200,4 +205,27 @@ test('a failed fill does not block the tab', async () => {
   await reply(both);
   await second;
   assert.equal(log.filter((line) => line === 'write').length, 2);
+});
+
+test('asks once about a doubtful form, until the site changes it', async () => {
+  const { flows, page, gestures, reply } = scene();
+  const fill = async (answer: Reply | undefined) => {
+    const end = flows.begin(1);
+    await reply(answer);
+    await end;
+  };
+  page.submit = 'Zaloguj się';
+  await fill(undefined);
+  await fill(both);
+  await fill(both);
+  page.fields = [user, { ...password, name: 'other' }];
+  await fill(both);
+  assert.deepEqual(gestures, ['change', 'change', 'login', 'change']);
+});
+
+test('an answer never opens a form that is ruled out', async () => {
+  const { flows, page, log } = scene({ answered: async () => true });
+  page.submit = 'Crear cuenta';
+  await flows.begin(1);
+  assert.deepEqual(log, ['release first', 'notice noFields']);
 });

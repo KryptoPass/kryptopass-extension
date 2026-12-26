@@ -1,6 +1,7 @@
 import type { Role, Target, Verdict } from '@kryptopass/heuristics';
 import { valuesOf } from '@kryptopass/operation';
 import { asked } from './asked.ts';
+export { shape } from './shape.ts';
 
 const lifetime = 120_000;
 /** Only a sign-in gives anything yet, by itself or one piece of it. */

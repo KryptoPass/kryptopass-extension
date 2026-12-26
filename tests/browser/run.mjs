@@ -83,7 +83,9 @@ async function attempt(act, sites) {
     if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker');
     const world = { context, extension, person: async () => new Person(await context.newPage(), sites),
       gesture: (person) => gesture(context, person), asked: (least) => told(log, least),
-      flows: () => flows(context), hold: () => writeFile(join(profile, 'hold'), ''), sleep: () => sleep(world) };
+      flows: () => flows(context),
+      gestures: async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean)
+        .map((line) => JSON.parse(line).gesture).filter(Boolean), hold: () => writeFile(join(profile, 'hold'), ''), sleep: () => sleep(world) };
     const seen = await act(new Person(context.pages()[0], sites), world);
     if (seen !== undefined) {
       await checkLog(context, [EMAIL, PASSWORD, 'localhost', 'http']);

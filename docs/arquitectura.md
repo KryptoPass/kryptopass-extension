@@ -179,6 +179,14 @@ El arnés no es opinable:
 - Sin un campo donde escribir, no se rellena.
 - Zap no elige sitio ni cuenta, y antes de escribir se vuelve a leer y a decidir.
 
+**La respuesta del usuario resuelve la duda.** Si elige una cuenta y se rellena, ese
+formulario no vuelve a preguntar por dudoso: `start` va como `login`. Se reconoce por el
+origen y su forma (`shape`: textos y campos, sin valores); si el sitio lo cambia, se
+pregunta otra vez. Cancelar no enseña nada, y la respuesta no abre lo que está
+descartado. Solo se guarda un resumen SHA-256 en `storage.session`, hasta cerrar el
+navegador: tras bloquear, KryptoPass vuelve a preguntar de todos modos, así que
+guardarlo en la bóveda no ahorraría nada.
+
 `understand` lee además qué pide la página, aunque no se vaya a rellenar: operación,
 flujo y contenido de cada campo. Cada flujo nuevo parte de esa lectura, y uno que
 genere o cambie una contraseña exige que sea segura (`sure`).

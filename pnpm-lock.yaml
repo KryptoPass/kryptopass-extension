@@ -143,6 +143,9 @@ importers:
       '@kryptopass/operation':
         specifier: workspace:*
         version: link:../operation
+      '@kryptopass/page-messages':
+        specifier: workspace:*
+        version: link:../page-messages
 
   packages/submission:
     dependencies:
