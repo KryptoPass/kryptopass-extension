@@ -15,14 +15,13 @@
   "dependencies": {
     "@kryptopass/connection": "workspace:*",
     "@kryptopass/decision": "workspace:*",
-    "@kryptopass/form-model": "workspace:*",
     "@kryptopass/heuristics": "workspace:*",
     "@kryptopass/page-messages": "workspace:*",
     "@kryptopass/page-parser": "workspace:*",
     "@kryptopass/save-flow": "workspace:*",
     "@kryptopass/session": "workspace:*",
     "@kryptopass/submission": "workspace:*",
-    "onnxruntime-web": "1.31.1"
+    "@kryptopass/zap": "workspace:*"
   },
   "devDependencies": {
     "playwright-core": "^1.66.1",

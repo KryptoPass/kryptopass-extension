@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Opinion, Purpose } from '@kryptopass/form-model';
 import type { Field, Group } from '@kryptopass/page-messages';
-import { judge } from '../src/index.ts';
+import { judge, type Opinion, type Purpose } from '../src/index.ts';
 
 const field = (ref: number, type: Field['type'], label: string, autocomplete: string[] = []): Field => ({
   ref, type, label, autocomplete, name: '', id: '', placeholder: '', maxLength: null, inputMode: '',

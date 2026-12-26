@@ -1,5 +1,5 @@
 import type { Field, Group } from '@kryptopass/page-messages';
-import type { Tokenizer } from './tokenizer';
+import type { WordPiece } from './wordpiece.ts';
 
 const LENGTH = 512;
 const FORM_LENGTH = 160;
@@ -24,7 +24,7 @@ function shorten(parts: readonly Part[]): { mark: string; text: string }[] {
     .filter(({ text }) => text);
 }
 
-function write(tokenizer: Tokenizer, parts: readonly Part[]): number[] {
+function write(tokenizer: WordPiece, parts: readonly Part[]): number[] {
   return shorten(parts).flatMap(({ mark, text }) => [tokenizer.id(mark), ...tokenizer.encode(text)]);
 }
 
@@ -51,9 +51,9 @@ const seen = (group: Group) => group.fields.filter(({ visible }) => visible);
 /** `fields` says at which position of `ids` each field starts. */
 export type Window = { ids: number[]; fields: { ref: number; at: number }[] };
 
-/** The visible part of a form as the model reads it. A long one takes several
+/** The visible part of a form as Zap reads it. A long one takes several
  * windows and each repeats what is known about the form. */
-export function windows(tokenizer: Tokenizer, group: Group, path: string): Window[] {
+export function windows(tokenizer: WordPiece, group: Group, path: string): Window[] {
   const form = [tokenizer.id('[CLS]'), ...write(tokenizer, formParts(group, path)).slice(0, FORM_LENGTH)];
   const list: Window[] = [{ ids: [...form], fields: [] }];
   for (const field of seen(group)) {

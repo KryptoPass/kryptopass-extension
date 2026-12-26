@@ -1,0 +1,17 @@
+{
+  "name": "@kryptopass/zap",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@kryptopass/decision": "workspace:*",
+    "@kryptopass/page-messages": "workspace:*",
+    "onnxruntime-web": "1.31.1"
+  }
+}

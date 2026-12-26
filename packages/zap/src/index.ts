@@ -1,32 +1,29 @@
+import type { FieldRole, Guess, Opinion, Purpose } from '@kryptopass/decision';
 import type { Group } from '@kryptopass/page-messages';
-import { windows } from './format';
-import { Tokenizer } from './tokenizer';
-export { explain } from './format';
+import { start, type Run } from './engine.ts';
+import { windows } from './format.ts';
+import { WordPiece } from './wordpiece.ts';
+export { explain } from './format.ts';
 
-/** In the order of the outputs of the model: first the purposes of a form and
- * then the roles of a field. */
+/** In the order of the outputs of Zap: first the purposes of a form and then
+ * the roles of a field. */
 const purposes = [
   'login', 'signup', 'passwordChange', 'recovery', 'oneTimeCode', 'payment',
   'address', 'newsletter', 'contact', 'search', 'other',
-] as const;
+] as const satisfies readonly Purpose[];
 const roles = [
   'username', 'email', 'currentPassword', 'newPassword', 'oneTimeCode', 'tel', 'name',
   'givenName', 'familyName', 'organization', 'street', 'address2', 'city', 'region',
   'postalCode', 'country', 'cardName', 'cardNumber', 'cardExpiry', 'cardMonth',
   'cardYear', 'cardCode', 'birthday', 'search', 'captcha', 'other',
-] as const;
+] as const satisfies readonly FieldRole[];
 
-export type Purpose = typeof purposes[number];
-export type Role = typeof roles[number];
-export type Guess<T> = Readonly<{ is: T; confidence: number }>;
-export type Opinion = Readonly<{
-  /** Most likely first. */
-  purposes: readonly Guess<Purpose>[];
-  /** `newPassword`: how likely it is to ask for one, whatever comes first. */
-  fields: readonly (Guess<Role> & { ref: number; newPassword: number })[];
+/** What `tools/fetch-zap.sh` downloads. `wasm` is an address. */
+export type Files = Readonly<{
+  tokenizer: { model: { vocab: Readonly<Record<string, number>> } };
+  network: ArrayBuffer;
+  wasm: string;
 }>;
-/** Runs the network and gives the outputs at a position. */
-export type Run = (ids: readonly number[]) => Promise<(position: number) => ArrayLike<number>>;
 
 /** Turns outputs into probabilities, the highest first. */
 function rank<T>(names: readonly T[], outputs: readonly number[]): Guess<T>[] {
@@ -39,11 +36,17 @@ function rank<T>(names: readonly T[], outputs: readonly number[]): Guess<T>[] {
 }
 
 /** Says what a form and its fields are for. It does not decide what to fill. */
-export class FormModel {
-  private readonly tokenizer: Tokenizer;
+export class Zap {
+  private readonly tokenizer: WordPiece;
+  private readonly run: Run;
 
-  constructor(vocabulary: Readonly<Record<string, number>>, private readonly run: Run) {
-    this.tokenizer = new Tokenizer(new Map(Object.entries(vocabulary)));
+  constructor(vocabulary: Readonly<Record<string, number>>, run: Run) {
+    this.tokenizer = new WordPiece(new Map(Object.entries(vocabulary)));
+    this.run = run;
+  }
+
+  static async load({ tokenizer, network, wasm }: Files): Promise<Zap> {
+    return new Zap(tokenizer.model.vocab, await start(network, wasm));
   }
 
   /** `path` is that of the page, like `/account/signup`, without its query. */

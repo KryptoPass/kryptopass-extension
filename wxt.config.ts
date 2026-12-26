@@ -1,6 +1,6 @@
 import { defineConfig } from 'wxt';
 
-// The engine is a file of its own (see lib/background/model.ts). Without this,
+// The engine is a file of its own (see packages/zap/src/engine.ts). Without this,
 // Vite also copies it twice inside the script, as text.
 const engineApart = {
   name: 'engine-apart',
@@ -8,7 +8,7 @@ const engineApart = {
   transform(code: string, id: string) {
     if (!id.includes('onnxruntime-web')) return;
     return code.replaceAll(/new URL\("ort-wasm-simd-threaded\.wasm",\s*import\.meta\.url\)/g,
-      'new URL("/model/ort.wasm",location.origin)');
+      'new URL("/zap/ort.wasm",location.origin)');
   },
 };
 

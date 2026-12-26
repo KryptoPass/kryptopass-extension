@@ -1,7 +1,7 @@
 import { begin, forget, navigating, resume } from '../lib/background/login';
 import { HostUnavailable } from '../lib/background/host';
 import { listen } from '../lib/background/page';
-import { warm } from '../lib/background/model';
+import { warm } from '../lib/background/zap';
 import { NEAR } from '../lib/page/announce';
 import { showOpinions } from '../lib/background/view';
 import { progress, saving, tabClosed } from '../lib/background/save';

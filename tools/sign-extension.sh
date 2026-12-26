@@ -11,7 +11,7 @@ out="$(realpath -m "${2:-$root/dist}")"
 key="${KRYPTOPASS_EXTENSION_KEY:-$root/../release-keys/extension.pem.gpg}"
 signer="${KRYPTOPASS_RELEASE_SIGNER:-releases@kryptopass.org}"
 [[ -r "$key" ]] || { echo "No está la clave: $key" >&2; exit 1; }
-[[ -f "$built/model/model.onnx" ]] || { echo "Falta el modelo en $built (tools/fetch-model.sh)" >&2; exit 1; }
+[[ -f "$built/zap/model.onnx" ]] || { echo "Falta el modelo en $built (tools/fetch-zap.sh)" >&2; exit 1; }
 [[ ! -e "$built/content-scripts/view.js" ]] || { echo "Es la compilación del visor; usa pnpm build" >&2; exit 1; }
 
 browser="${KRYPTOPASS_PACK_BROWSER:-}"

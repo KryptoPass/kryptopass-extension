@@ -4,8 +4,12 @@ const LONGEST = 100;
 
 /** WordPiece as in BERT, lowercase and with accents. It only reads text: the
  * marks of the format are added by id, so a page cannot write them. */
-export class Tokenizer {
-  constructor(private readonly vocabulary: ReadonlyMap<string, number>) {}
+export class WordPiece {
+  private readonly vocabulary: ReadonlyMap<string, number>;
+
+  constructor(vocabulary: ReadonlyMap<string, number>) {
+    this.vocabulary = vocabulary;
+  }
 
   /** The number of a mark or special token, which must exist. */
   id(token: string): number {
@@ -45,7 +49,10 @@ function split(text: string): string[] {
     if (word) words.push(word);
     word = '';
   };
-  for (const letter of text.toLowerCase()) {
+  // Letter by letter, like the one that Zap was trained with: the whole text
+  // would turn the last sigma of a Greek word into another letter.
+  for (const capital of text) {
+    const letter = capital.toLowerCase();
     if (/\s/u.test(letter)) close();
     else if (/[\p{C}\uFFFD]/u.test(letter)) continue;
     else if (PUNCTUATION.test(letter) || IDEOGRAPH.test(letter)) {

@@ -2,9 +2,10 @@ import { judge, type Judgement } from '@kryptopass/decision';
 import type { Target, Verdict } from '@kryptopass/heuristics';
 import { complete, decide, record, type Location, type Session } from '@kryptopass/session';
 import { ask } from './host';
-import { consult, note, warm } from './model';
+import { note } from './journal';
 import * as pages from './page';
 import * as storage from './session';
+import { consult, warm } from './zap';
 
 const queues = new Map<number, Promise<void>>();
 const active = new Map<number, AbortController>();

@@ -1,6 +1,7 @@
-import type { Opinion, Purpose } from '@kryptopass/form-model';
 import { classify, type Intent, type Reason as RuleReason, type Target, type Verdict } from '@kryptopass/heuristics';
 import type { Group, HeuristicsInput } from '@kryptopass/page-messages';
+import type { Opinion, Purpose } from './opinion.ts';
+export type { FieldRole, Guess, Opinion, Purpose } from './opinion.ts';
 
 /** How sure the model must be to stop the rules or to back a form without any
  * cue, and to propose on its own. */

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Downloads the form model, at a fixed revision, and checks it before use.
+# Downloads Zap, the model that reads forms, at a fixed revision, and checks it before use.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 revision=0ab38d45793577230569ad77e0e52fcdfb67b9dc
 base=https://huggingface.co/ProCreations/Zap/resolve/$revision
-target=public/model
+target=public/zap
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 curl -fsSL -A Mozilla/5.0 -o "$work/model.onnx" "$base/onnx/model_quantized.onnx"
 curl -fsSL -A Mozilla/5.0 -o "$work/tokenizer.json" "$base/tokenizer.json"
-(cd "$work" && sha256sum --check --strict) < tools/model.sha256
+(cd "$work" && sha256sum --check --strict) < tools/zap.sha256
 mkdir -p "$target"
 cp "$work"/{model.onnx,tokenizer.json} "$target/"
 cat > "$target/NOTICE.txt" <<'NOTICE'
@@ -35,4 +35,4 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER I
 AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 NOTICE
-cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm "$target/ort.wasm"
+cp packages/zap/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm "$target/ort.wasm"

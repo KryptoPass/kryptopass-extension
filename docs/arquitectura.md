@@ -1,7 +1,7 @@
 # Arquitectura
 
 El prototipo ya separa `page-messages`, `page-parser`, `heuristics`, `session`,
-`connection`, `form-model`, `decision`, `submission` y `save-flow`. El resto de los paquetes describe el objetivo.
+`connection`, `zap`, `decision`, `submission` y `save-flow`. El resto de los paquetes describe el objetivo.
 Primero se divide por **confianza** y después por **responsabilidad**.
 
 ## Zonas
@@ -31,7 +31,7 @@ además hacerse pasar por él.
 | `page-filler` | content | Escribir valores en los campos indicados |
 | `submission` | content | Gestos del usuario → qué ha enviado |
 | `page-messages` | las dos | Mensajes entre content script y extensión |
-| `form-model` | extensión | Datos → para qué cree el modelo que es el formulario |
+| `zap` | extensión | Datos → para qué cree Zap que es el formulario |
 | `decision` | extensión | Reglas + modelo → rellenar, preguntar o nada, con su motivo |
 | `heuristics` | extensión | Datos → qué es cada campo y si se rellena, con el motivo |
 | `site-support` | extensión | Excepciones por aplicación web |
@@ -115,7 +115,9 @@ contrato nativo a mano hasta generar los tipos desde Rust.
 ## Decisión conjunta
 
 `judge`, en `decision`, es el único sitio donde se juntan las reglas y el modelo, y lo
-que decide es lo que se rellena. El modelo corre dentro de la extensión, sin red. Si
+que decide es lo que se rellena. `decision` define qué debe contestar un modelo
+(`Opinion`) y no sabe cuál es: cambiar Zap por otro es escribir otro paquete que
+devuelva lo mismo. El modelo corre dentro de la extensión, sin red. Si
 falta, falla o tarda más de 1,5 s, deciden las reglas y se pregunta si no hay ninguna pista.
 
 | Reglas | Modelo | Decisión |

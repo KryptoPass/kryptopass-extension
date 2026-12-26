@@ -18,9 +18,6 @@ importers:
       '@kryptopass/decision':
         specifier: workspace:*
         version: link:packages/decision
-      '@kryptopass/form-model':
-        specifier: workspace:*
-        version: link:packages/form-model
       '@kryptopass/heuristics':
         specifier: workspace:*
         version: link:packages/heuristics
@@ -39,9 +36,9 @@ importers:
       '@kryptopass/submission':
         specifier: workspace:*
         version: link:packages/submission
-      onnxruntime-web:
-        specifier: 1.31.1
-        version: 1.31.1
+      '@kryptopass/zap':
+        specifier: workspace:*
+        version: link:packages/zap
     devDependencies:
       playwright-core:
         specifier: ^1.66.1
@@ -66,18 +63,9 @@ importers:
 
   packages/decision:
     dependencies:
-      '@kryptopass/form-model':
-        specifier: workspace:*
-        version: link:../form-model
       '@kryptopass/heuristics':
         specifier: workspace:*
         version: link:../heuristics
-      '@kryptopass/page-messages':
-        specifier: workspace:*
-        version: link:../page-messages
-
-  packages/form-model:
-    dependencies:
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:../page-messages
@@ -119,6 +107,18 @@ importers:
       '@kryptopass/page-parser':
         specifier: workspace:*
         version: link:../page-parser
+
+  packages/zap:
+    dependencies:
+      '@kryptopass/decision':
+        specifier: workspace:*
+        version: link:../decision
+      '@kryptopass/page-messages':
+        specifier: workspace:*
+        version: link:../page-messages
+      onnxruntime-web:
+        specifier: 1.31.1
+        version: 1.31.1
 
 packages:
 

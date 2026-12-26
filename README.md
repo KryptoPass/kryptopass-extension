@@ -61,7 +61,7 @@ No muestra lo escrito en los campos. `pnpm build` vuelve a la versión normal.
 | `packages/page-messages/` | Tipos y validación de mensajes entre la página y la extensión |
 | `packages/page-parser/` | Describe los grupos de campos y conserva sus nodos en la página |
 | `packages/heuristics/` | Clasifica el formulario y propone destinos en el service worker |
-| `packages/form-model/` | Pregunta a un modelo local para qué es el formulario |
+| `packages/zap/` | Pregunta a Zap, un modelo local, para qué es el formulario |
 | `lib/page/` | Observa cambios y rellena los campos indicados tras un gesto |
 | `packages/decision/` | Junta reglas y modelo: rellenar, preguntar o nada |
 | `packages/submission/` | Reconoce en la página qué ha enviado el usuario |
