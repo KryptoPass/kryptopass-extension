@@ -1,7 +1,7 @@
 # Arquitectura
 
 El prototipo ya separa `page-messages`, `page-parser`, `heuristics`, `session`,
-`connection`, `form-model` y `decision`. El resto de los paquetes describe el objetivo.
+`connection`, `form-model`, `decision`, `submission` y `save-flow`. El resto de los paquetes describe el objetivo.
 Primero se divide por **confianza** y después por **responsabilidad**.
 
 ## Zonas
@@ -29,12 +29,14 @@ además hacerse pasar por él.
 |---|---|---|
 | `page-parser` | content | Página → datos: campos, formularios, visibilidad, foco |
 | `page-filler` | content | Escribir valores en los campos indicados |
+| `submission` | content | Gestos del usuario → qué ha enviado |
 | `page-messages` | las dos | Mensajes entre content script y extensión |
 | `form-model` | extensión | Datos → para qué cree el modelo que es el formulario |
 | `decision` | extensión | Reglas + modelo → rellenar, preguntar o nada, con su motivo |
 | `heuristics` | extensión | Datos → qué es cada campo y si se rellena, con el motivo |
 | `site-support` | extensión | Excepciones por aplicación web |
 | `session` | extensión | Gesto, caducidad y qué se entregó ya |
+| `save-flow` | extensión | Acceso enviado → cuándo ofrecer guardarlo |
 | `connection` | extensión | Puerto nativo, validación de respuestas y errores |
 | `host-contract` | extensión y host | DTO hacia el escritorio; origen en Rust, TypeScript generado |
 
@@ -60,6 +62,9 @@ packages/heuristics/
   parámetro; no lo busca.
 - Sin paquete `utils` ni `common`: lo compartido tiene un nombre y un motivo.
 - Se crea cuando tiene reglas propias, no uno por función.
+- Un ciclo con estados y plazos es una máquina de XState, no variables y
+  temporizadores sueltos. Solo en la extensión, nunca en el content script. Su
+  estado no se guarda, y los secretos quedan fuera de su contexto.
 
 ## Reglas
 
@@ -143,17 +148,34 @@ tiempo. No guarda el sitio ni texto de la página. Es temporal, para el examen.
 ## Guardado
 
 El script de envío no examina el documento al cargar ni observa mutaciones.
-Solo marca los campos de contraseña editados mediante eventos de confianza.
+Solo marca los campos de contraseña editados mediante eventos de confianza y
+recuerda cuál fue el último campo de texto editado.
 Al enviar comprueba el grupo activado y la confirmación del registro, si existe.
 `submitted` lleva un identificador efímero y el par. El trabajador descarta
 mensajes privados o de submarcos y usa el origen que certifica el navegador.
 
-Se mantiene un único intento en memoria. Durante 15 segundos, `progress`
+Si un paso solo pide el usuario, `named` lo envía sin contraseña. El trabajador lo
+guarda cinco minutos en `storage.session`, ligado a la pestaña y al origen: en
+memoria, fuera del alcance de las páginas y a salvo de que el trabajador se duerma.
+Es el único valor de un formulario que se guarda ahí; la contraseña, nunca. Se borra
+al cerrar la pestaña o cuando termina el plazo de la pregunta.
+
+Cuando la contraseña llega sin un campo de usuario visible, el usuario sale, por orden, de:
+
+1. un campo oculto o ya relleno junto a la contraseña;
+2. el paso anterior;
+3. el único correo que muestra la página.
+
+No se ofrece nada si la página muestra varios usuarios o si el correo del paso
+anterior no es el que se ve, porque se pudo elegir otra cuenta.
+
+Cada pestaña sigue su intento en memoria, con la máquina de `save-flow`. Durante 15 segundos, `progress`
 pregunta al marco principal de esa pestaña si desapareció el campo o cambió
 el documento. El primer avance inicia una espera de 400 ms que las redirecciones
 no reinician. Si vuelve el acceso en el origen inicial durante ese plazo, se
 descarta el par. En caso contrario, `offer` lo entrega al host local una sola vez.
-`withdraw` retira la pregunta si reaparece el acceso o llega otro intento.
+`withdraw` retira la pregunta si reaparece el acceso, si llega otro intento en la
+misma pestaña o si hay que preguntar por el de otra: solo hay una a la vez.
 Cerrar la pestaña antes de avanzar descarta el par; después de avanzar, tanto
 el envío pendiente como la pregunta nativa sobreviven al cierre.
 El acuse `done` no revela si existe la cuenta ni qué decidió la persona.

@@ -39,7 +39,7 @@ function owner(node: Element): Element | null {
 
 /** The component that draws a button is outside of the form for the browser,
  * even when the component itself is inside: <form><my-button>. */
-function buttonOwner(node: Element): Element | null {
+export function buttonOwner(node: Element): Element | null {
   for (;;) {
     const root = owner(node);
     if (root) return root;

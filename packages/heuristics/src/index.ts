@@ -256,10 +256,14 @@ export function classify(input: HeuristicsInput, manual: boolean): Verdict {
 
 /** Choose a submitted pair for a local save prompt. All of `usernames` must hold the
  * same value, and so must all of `passwords`: a repeated one is a confirmation,
- * and a different one means that a password is being changed. */
+ * and a different one means that a password is being changed. Without `usernames`,
+ * the user was given in an earlier step. */
 export function accountFields(group: Group, action: string) {
   const purpose = words(group.heading, action);
   if (recover.test(purpose) || change.test(purpose) || replaces.test(purpose) || aside.test(words(action))) return;
+  // "Create account" beside a sign-in, not its own button: it sends nothing.
+  if (action && !group.actions.includes(action) && signup.test(words(action))) return;
+  const visible = read(group.fields.filter((field) => field.visible));
   const fields = read(group.fields.filter((field) => field.visible && !field.empty));
   if (fields.some((s) => payment(s.field) || s.conflict)) return;
   const passwords = fields.filter((s) => s.role === 'password');
@@ -276,6 +280,27 @@ export function accountFields(group: Group, action: string) {
     names.length === 1 ? names : [],
   ];
   const users = kinds.find((kind) => kind.length);
-  if (!users) return;
+  if (!users) {
+    // Several unclear names, or one still to be given, are not an earlier step.
+    if (names.length || visible.some((s) => s.role === 'username' && s.field.empty)) return;
+    return { usernames: [], passwords: passwords.map((s) => s.field.ref) };
+  }
   return { usernames: users.map((s) => s.field.ref), passwords: passwords.map((s) => s.field.ref) };
+}
+
+/** The field of a submitted step that only asks for the user. `pressed` is
+ * empty if it is not known which button was used. */
+export function usernameStep(group: Group, pressed: string): number | undefined {
+  if (group.truncated) return;
+  const [only, ...others] = read(group.fields.filter((field) => field.visible));
+  if (!only || others.length) return;
+  const { field, label, role, conflict, explicit, username } = only;
+  const purpose = words(group.heading, pressed, group.containerId, label);
+  if (newsletter.test(purpose) || recover.test(purpose) || change.test(purpose) || replaces.test(purpose)
+    || aside.test(words(pressed))) return;
+  if (conflict || payment(field) || field.empty || !['text', 'email', 'tel'].includes(field.type)
+    || role === 'password' || role === 'oneTimeCode' || notAccount.test(label)) return;
+  // A lone address may also be for a newsletter that we do not recognize.
+  const context = signIn(group.heading) || signIn(pressed) || signup.test(words(group.heading, pressed));
+  if (explicit || username || (context && !profile.test(label))) return field.ref;
 }

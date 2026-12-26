@@ -64,11 +64,14 @@ No muestra lo escrito en los campos. `pnpm build` vuelve a la versión normal.
 | `packages/form-model/` | Pregunta a un modelo local para qué es el formulario |
 | `lib/page/` | Observa cambios y rellena los campos indicados tras un gesto |
 | `packages/decision/` | Junta reglas y modelo: rellenar, preguntar o nada |
+| `packages/submission/` | Reconoce en la página qué ha enviado el usuario |
+| `packages/save-flow/` | Sigue cada acceso enviado hasta ofrecer guardarlo |
 | `packages/session/` | Decide si el paso puede continuar y qué campos faltan |
 | `packages/connection/` | Comunica peticiones y valida las respuestas del host |
 | `lib/background/` | Coordina pestañas, documentos, sesión y puerto nativo |
 | `host/` | Traduce entre Native Messaging y D-Bus |
 | `pages/` | Páginas de prueba |
+| `tests/browser/` | Casos de guardado en un Chromium de verdad |
 
 - El relleno comienza con un gesto en la pestaña activa. El aviso de guardado
   está activo de fábrica en HTTPS y en `http://localhost`, solo en el marco
@@ -79,6 +82,9 @@ No muestra lo escrito en los campos. `pnpm build` vuelve a la versión normal.
   400 ms antes de ofrecer el guardado en KryptoPass para el origen inicial.
   Si el acceso reaparece en la misma pestaña y origen, se cancela o retira el
   aviso. Cerrar la pestaña después de avanzar conserva la oferta.
+- Si el usuario y la contraseña van en pasos distintos, recuerda el usuario cinco
+  minutos, en memoria y solo para esa pestaña y ese origen. Ante dos usuarios
+  posibles no ofrece guardar.
 - Sigue el login dos minutos, en la misma pestaña y el mismo origen, y entrega
   cada dato una vez.
 - En un acceso claro, KryptoPass puede reutilizar la última cuenta autorizada

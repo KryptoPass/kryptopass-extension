@@ -1,5 +1,5 @@
 import { limits, type Area, type Field, type Group, type Shown, type Snapshot } from '@kryptopass/page-messages';
-import { acrossHosts, blocks, openRoots, visible, type Block } from './groups';
+import { acrossHosts, blocks, buttonOwner, openRoots, visible, type Block } from './groups';
 import { shownUser } from './shown';
 export { visible } from './groups';
 
@@ -71,17 +71,36 @@ function describe(block: Block, id: number, count: number, first: number): Group
   };
 }
 
+/** Without a form, the button may be anywhere after the fields, like Google's.
+ * Only if a single group without a form has something to send. */
+function looseGroup(list: readonly Block[], button: Element): Block | undefined {
+  if (buttonOwner(button) || !visible(button) || acrossHosts(button, 'header, nav, aside, footer')) return;
+  const [only, ...others] = list.filter(({ source, inputs }) => (source === 'single' || source === 'container')
+    && inputs.some(({ node }) => node.value && visible(node)));
+  if (only && !others.length
+    && only.root.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING) return only;
+}
+
 /** Describe just the activated group, synchronously, before the site can
  * replace the form. Keep its nodes local to this event. */
 export function submittedGroup(target: Element, button: Element | null) {
   const tree = target.getRootNode();
   const list = blocks(document, tree instanceof ShadowRoot ? [tree] : [], true);
-  const block = list?.find((item) => item.root === target
+  const own = list?.find((item) => item.root === target
     || item.inputs.some(({ node }) => node === target) || item.actions.includes(target));
-  if (!block || block.inputs.length > limits.fields || (button && !block.actions.includes(button))) return;
+  const block = own ?? (list && button ? looseGroup(list, button) : undefined);
+  if (!block || block.inputs.length > limits.fields || (own && button && !own.actions.includes(button))) return;
   const group = describe(block, 1, block.inputs.length, 1);
-  const action = button ? group.actions[block.actions.indexOf(button)] : group.submit || group.actions[0];
-  return { group, action: action ?? '', node: (ref: number) => block.inputs[ref - 1]!.node };
+  const pressed = button ? describe({ ...block, inputs: [], actions: [button] }, 1, 0, 1).actions[0]! : group.submit;
+  return {
+    group,
+    /** What the user pressed, or what Enter presses. Empty if unknown. */
+    pressed,
+    /** Never unknown if there is any button: for Enter, a guess. */
+    action: pressed || (button ? '' : group.actions[0] ?? ''),
+    node: (ref: number) => block.inputs[ref - 1]!.node,
+    shown: (except: readonly Element[]) => shownUser(block.root, new Set(except)),
+  };
 }
 
 function read(doc: Document, roots: readonly ShadowRoot[] | null, groupId: (node: Element) => number,
@@ -240,7 +259,8 @@ export class PageParser {
   shown(refs: readonly number[]): Shown {
     const targets = refs.flatMap((ref) => this.bindings.get(ref) ?? []);
     const root = targets[0]?.root;
-    return root ? shownUser(root, new Set(targets.map(({ node }) => node))) : null;
+    const user = root && shownUser(root, new Set(targets.map(({ node }) => node)));
+    return user ? user.name : user === false ? false : null;
   }
 
   /** The node of the last scan, to point at it. Use `resolve` to write. */

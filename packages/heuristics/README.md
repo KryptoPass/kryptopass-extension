@@ -8,6 +8,10 @@ ofrecerse al usuario; la sesión decide cuándo preguntar.
 Las reglas reconocen principalmente formularios en español e inglés. No usan
 DOM, red, historial ni datos de la bóveda. El resultado no autoriza entregas.
 
+Para guardar, `accountFields` elige el usuario y la contraseña de un formulario
+enviado; `usernames` queda vacío si el usuario se dio en un paso anterior.
+`usernameStep` reconoce ese paso, el que solo pide el usuario.
+
 ## Prioridad de `autocomplete`
 
 Una declaración válida y compatible con el tipo del campo fija su función:

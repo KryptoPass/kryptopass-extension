@@ -42,16 +42,20 @@ function inText(root: Element): Shown {
   return only(names);
 }
 
+/** `sure`: it comes from a field, not from a text that may be anybody's. */
+export type Found = Readonly<{ name: string; sure: boolean }> | false | null;
+const found = (name: Shown, sure: boolean): Found => typeof name === 'string' ? { name, sure } : name;
+
 /** The user the page says is signing in, when it already knows: a username
  * field that is filled or hidden, or else the only address shown nearby. */
-export function shownUser(root: Element, except: ReadonlySet<Element>): Shown {
+export function shownUser(root: Element, except: ReadonlySet<Element>): Found {
   const first = root instanceof HTMLInputElement ? root.parentElement?.closest(region) : root;
   if (!first) return null;
   const field = inFields(first, except);
-  if (field !== null) return field;
+  if (field !== null) return found(field, true);
   for (let area: Element | null | undefined = first; area; area = area.parentElement?.closest(region)) {
     const text = inText(area);
-    if (text !== null) return text;
+    if (text !== null) return found(text, false);
   }
-  return inText(document.body);
+  return found(inText(document.body), false);
 }

@@ -15,6 +15,11 @@ lint:
     pnpm check
     cd host && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 
+# Pruebas de los paquetes y casos de guardado en Chromium (tests/browser/README.md).
+test: build
+    pnpm test
+    pnpm test:browser
+
 # Firma .output/chrome-mv3 y deja el .crx en dist/. GnuPG pide la contraseña.
 sign:
     tools/sign-extension.sh

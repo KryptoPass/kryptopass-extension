@@ -142,17 +142,26 @@ function isUser(x: unknown): x is string {
 }
 
 export type Submission = Readonly<{ username: string; password: string }>;
+/** `named`: a step that only asks for the user. In `submitted`, `sure` tells a
+ * user from a field from an address that is just a text of the page. */
 export type SaveMessage =
-  | ({ v: 1; type: 'submitted'; attempt: string } & Submission)
+  | { v: 1; type: 'named'; username: string }
+  | { v: 1; type: 'submitted'; attempt: string; username: string | null; sure: boolean; password: string }
   | { v: 1; type: 'arrived' | 'gone' | 'returned'; attempt: string };
 
 export function readSaveMessage(x: unknown): SaveMessage | undefined {
-  if (!record(x) || x.v !== 1 || typeof x.attempt !== 'string' || !/^[a-f0-9-]{36}$/.test(x.attempt)) return;
+  if (!record(x) || x.v !== 1) return;
+  if (x.type === 'named') {
+    return keys(x, ['v', 'type', 'username']) && isUser(x.username) && x.username.trim()
+      ? { v: 1, type: 'named', username: x.username } : undefined;
+  }
+  if (typeof x.attempt !== 'string' || !/^[a-f0-9-]{36}$/.test(x.attempt)) return;
   const { attempt } = x;
-  if (x.type === 'submitted' && keys(x, ['v', 'type', 'attempt', 'username', 'password'])
-    && isUser(x.username) && x.username.trim() && typeof x.password === 'string'
+  if (x.type === 'submitted' && keys(x, ['v', 'type', 'attempt', 'username', 'sure', 'password'])
+    && typeof x.sure === 'boolean' && ((x.username === null && !x.sure) || (isUser(x.username) && x.username.trim()))
+    && typeof x.password === 'string'
     && x.password.length > 0 && x.password.length <= 4096) {
-    return { v: 1, type: 'submitted', attempt, username: x.username, password: x.password };
+    return { v: 1, type: 'submitted', attempt, username: x.username, sure: x.sure, password: x.password };
   }
   if ((x.type === 'arrived' || x.type === 'gone' || x.type === 'returned')
     && keys(x, ['v', 'type', 'attempt'])) return { v: 1, type: x.type, attempt };
