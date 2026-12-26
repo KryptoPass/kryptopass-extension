@@ -5,11 +5,15 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": "./src/index.ts",
-  "scripts": { "typecheck": "tsc --noEmit", "test": "node --test" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  },
   "dependencies": {
     "@kryptopass/connection": "workspace:*",
     "@kryptopass/decision": "workspace:*",
     "@kryptopass/heuristics": "workspace:*",
+    "@kryptopass/operation": "workspace:*",
     "@kryptopass/page-messages": "workspace:*",
     "@kryptopass/session": "workspace:*",
     "xstate": "^5.33.5"

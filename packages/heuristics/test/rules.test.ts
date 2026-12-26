@@ -50,6 +50,12 @@ test('only the gesture of the user replaces what the fields hold', () => {
   assert.equal(says(full, true), 'match login fieldLabel');
 });
 
+test('only the gesture of the user replaces a code with a field for each digit', () => {
+  const cells = form('Enviar', Array.from({ length: 6 }, () => field('tel', '', { maxLength: 1, empty: false })), { heading: 'Código de verificación' });
+  assert.equal(says(cells, false), 'abstain uncertain filledFields');
+  assert.equal(says(cells, true), 'match verification fieldLayout');
+});
+
 test('the cue tells a form that says it is a sign-in', () => {
   const cue = (submit: string) => {
     const verdict = classify({ groups: [form(submit, [user, password])], incomplete: false }, true);

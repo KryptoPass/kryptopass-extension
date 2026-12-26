@@ -4,7 +4,7 @@ import type { Verdict } from './verdict.ts';
 import { code, notCode, otpLabel, words } from './words.ts';
 
 /** A code with a field for each digit. */
-export function splitCode({ group, visible: cells }: Evidence): Verdict {
+export function splitCode({ group, manual, visible: cells }: Evidence): Verdict {
   const { id } = group;
   const heading = words(group.heading);
   const explicit = cells.some((s) => s.explicit && s.strongCode);
@@ -20,7 +20,7 @@ export function splitCode({ group, visible: cells }: Evidence): Verdict {
     return abstain(id, 'ambiguousField');
   }
   if (cells.some(({ field }) => !field.editable)) return abstain(id, 'ineligibleField');
-  if (cells.some(({ field }) => !field.empty)) return abstain(id, 'filledFields');
+  if (!manual && cells.some(({ field }) => !field.empty)) return abstain(id, 'filledFields');
   return {
     kind: 'match', intent: 'verification', group: id, reasons: [explicit ? 'autocomplete' : 'fieldLayout'],
     targets: [{ role: 'oneTimeCode', refs: [first.field.ref, ...rest.map((s) => s.field.ref)] }],

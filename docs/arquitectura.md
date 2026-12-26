@@ -1,6 +1,6 @@
 # Arquitectura
 
-El prototipo ya separa `page-messages`, `page-parser`, `heuristics`, `session`,
+El prototipo ya separa `page-messages`, `page-parser`, `operation`, `heuristics`, `session`,
 `connection`, `zap`, `decision`, `submission`, `fill-flow`, `save-flow` y `log`. El resto de los paquetes describe el objetivo.
 Primero se divide por **confianza** y después por **responsabilidad**.
 
@@ -35,7 +35,8 @@ además hacerse pasar por él.
 | `decision` | extensión | Reglas + modelo → rellenar, preguntar o nada, con su motivo |
 | `heuristics` | extensión | Datos → qué es cada campo y si se rellena, con el motivo |
 | `site-support` | extensión | Excepciones por aplicación web |
-| `session` | extensión | Gesto, caducidad y qué se entregó ya |
+| `operation` | extensión | Operaciones con una cuenta, sus piezas y los valores que se entregan |
+| `session` | extensión | Lo que pide la página, menos lo que se entregó ya |
 | `fill-flow` | extensión | Gesto o paso nuevo → preguntar, comprobar y escribir |
 | `save-flow` | extensión | Acceso enviado → cuándo ofrecer guardarlo |
 | `connection` | extensión | Puerto nativo, validación de respuestas y errores |
@@ -43,6 +44,26 @@ además hacerse pasar por él.
 | `host-contract` | extensión y host | DTO hacia el escritorio; origen en Rust, TypeScript generado |
 
 Los puntos de entrada de WXT solo conectan paquetes.
+
+## La página manda
+
+**La página dice qué toca ahora, y nosotros solo recordamos lo que ya hicimos.**
+
+```text
+lo que pide la página ahora  −  lo que ya entregamos  =  lo que falta
+```
+
+- La operación (iniciar sesión, crear cuenta, actualizar) y sus piezas se leen de la
+  página en cada paso. No se guardan ni se deducen del paso anterior.
+- No se guarda en qué paso va el sitio, qué paso sigue ni si ya hay sesión iniciada.
+- Antes de guardar un dato: si se pierde, ¿se rompe algo que la página no puede volver a
+  decir? Si no se rompe nada, no se guarda.
+- Se recuerda la cuenta elegida (en el vale), lo entregado y lo que no había, dos minutos
+  y por pestaña. También el usuario enviado en un paso, cinco minutos, para guardarlo.
+- Sin memoria, un gesto funciona igual: tras reiniciar el navegador basta la página.
+- Las máquinas de XState siguen una acción nuestra, nunca el recorrido por el sitio.
+- Lo que no se puede perder, como una contraseña recién generada, no va en la extensión:
+  lo guarda KryptoPass antes de escribirlo en la página.
 
 ## Cada paquete es una librería
 

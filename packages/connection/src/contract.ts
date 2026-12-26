@@ -1,4 +1,6 @@
-export type Field = 'username' | 'password' | 'oneTimeCode';
+import type { Value } from '@kryptopass/operation';
+
+export type Field = Value;
 export type Values = Partial<Record<Field, string>>;
 /** The fields inside the browser's view, in screen pixels. */
 export type Place = Readonly<{

@@ -5,5 +5,6 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": "./src/index.ts",
-  "scripts": { "typecheck": "tsc --noEmit" }
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": { "@kryptopass/operation": "workspace:*" }
 }

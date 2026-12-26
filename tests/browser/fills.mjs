@@ -15,7 +15,44 @@ async function holds(me, expected) {
   return now;
 }
 
+/** What each page holds after the gesture, and how KryptoPass is asked when it
+ * is repeated. */
+const table = {
+  'login.html': [ALIAS, PASSWORD], 'clave.html': [PASSWORD], 'paginas.html': [ALIAS], 'pasos.html': [ALIAS],
+  'sin-formulario.html': [ALIAS, ''], 'un-formulario.html': [ALIAS, ''], 'componente.html': [ALIAS], 'acceso.html': [ALIAS],
+  'react/user?modo=desmonta': [ALIAS], 'react/user?modo=reutiliza': [ALIAS],
+  'codigo.html': [CODE], 'casillas.html': [...CODE],
+  'recuperar.html': null, 'cambiar.html': null, 'boletin.html': null, 'marco.html': null,
+};
+const once = Object.entries(table).map(([path, expected]) => [`gesto en ${path}`,
+  expected ? { page: expected, again: expected, asked: ['start', 'start'] } : { page: true, again: true, asked: ['notice', 'notice'] },
+  async (me, { gesture, asked }) => {
+    const seen = async () => {
+      const now = await (expected ? holds(me, expected) : values(me));
+      return expected ? now.slice(0, expected.length) : now.every((value) => value === '');
+    };
+    await me.open(path);
+    await wait(300);
+    await gesture(me);
+    await asked(1);
+    const page = await seen();
+    await wait(300);
+    await gesture(me);
+    const all = await asked(2);
+    await wait(300);
+    return { page, again: await seen(), asked: all };
+  }]);
+
 export const fills = [
+  ...once,
+  ['dos gestos seguidos', { page: [ALIAS, PASSWORD], sane: true }, async (me, { gesture, asked }) => {
+    await me.open('login.html');
+    await Promise.all([gesture(me), gesture(me)]);
+    const page = (await holds(me, [ALIAS, PASSWORD])).slice(0, 2);
+    await wait(500);
+    const starts = (await asked()).filter((type) => type === 'start').length;
+    return { page, sane: starts >= 1 && starts <= 2 };
+  }],
   ['rellenar un acceso', { page: [ALIAS, PASSWORD], asked: ['start'] }, async (me, { gesture, asked }) => {
     await me.open('login.html');
     await gesture(me);

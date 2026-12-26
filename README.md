@@ -72,6 +72,7 @@ Ajustes, Navegadores, o con `just install-host` si la extensión se cargó a man
 | `lib/page/` | Observa cambios y rellena los campos indicados tras un gesto |
 | `packages/decision/` | Junta reglas y modelo: rellenar, preguntar o nada |
 | `packages/submission/` | Reconoce en la página qué ha enviado el usuario |
+| `packages/operation/` | Nombra las operaciones con una cuenta y sus piezas |
 | `packages/fill-flow/` | Sigue cada relleno desde el gesto hasta la última escritura |
 | `packages/save-flow/` | Sigue cada acceso enviado hasta ofrecer guardarlo |
 | `packages/session/` | Decide si el paso puede continuar y qué campos faltan |

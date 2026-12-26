@@ -2,7 +2,7 @@ import type { Request, Values } from '@kryptopass/connection';
 import { judge, type Judgement } from '@kryptopass/decision';
 import type { Role, Target, Verdict } from '@kryptopass/heuristics';
 import type { Who, Write } from '@kryptopass/page-messages';
-import { decide, record, type Session } from '@kryptopass/session';
+import { asked, decide, record, type Session } from '@kryptopass/session';
 import { Once, Refusal, type Page, type Ports, type Ready } from './ports.ts';
 
 /** Fields with text that is not ours. */
@@ -25,6 +25,7 @@ export async function read(ports: Ports, page: Page, previous: Session | undefin
   const plan = planOf(page, judgement.verdict, previous, ports.now());
   ports.tell(page.tabId, {
     what: 'planned', step: page.snapshot.step, follows: Boolean(previous), plan: plan.type,
+    operation: asked(judgement.verdict).operation,
     ...(plan.type === 'request' && { gesture: plan.gesture, fields: plan.targets.map(({ role }) => role) }),
   });
   return { judgement, plan };

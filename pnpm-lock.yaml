@@ -65,7 +65,11 @@ importers:
         specifier: ^0.21.5
         version: 0.21.5(rolldown@1.5.1)(typescript@5.9.3)(vite@8.4.5(@types/node@26.6.12)(jiti@2.7.0))
 
-  packages/connection: {}
+  packages/connection:
+    dependencies:
+      '@kryptopass/operation':
+        specifier: workspace:*
+        version: link:../operation
 
   packages/decision:
     dependencies:
@@ -87,6 +91,9 @@ importers:
       '@kryptopass/heuristics':
         specifier: workspace:*
         version: link:../heuristics
+      '@kryptopass/operation':
+        specifier: workspace:*
+        version: link:../operation
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:../page-messages
@@ -99,6 +106,9 @@ importers:
 
   packages/heuristics:
     dependencies:
+      '@kryptopass/operation':
+        specifier: workspace:*
+        version: link:../operation
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:../page-messages
@@ -108,6 +118,8 @@ importers:
       '@logtape/logtape':
         specifier: 2.4.3
         version: 2.4.3
+
+  packages/operation: {}
 
   packages/page-messages: {}
 
@@ -128,6 +140,9 @@ importers:
       '@kryptopass/heuristics':
         specifier: workspace:*
         version: link:../heuristics
+      '@kryptopass/operation':
+        specifier: workspace:*
+        version: link:../operation
 
   packages/submission:
     dependencies:

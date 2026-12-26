@@ -1,8 +1,13 @@
 import type { Role, Target, Verdict } from '@kryptopass/heuristics';
+import { valuesOf } from '@kryptopass/operation';
+import { asked } from './asked.ts';
+export { asked, type Asked } from './asked.ts';
 
 const lifetime = 120_000;
-const roles: readonly Role[] = ['username', 'password', 'oneTimeCode'];
+/** Only a sign-in gives anything yet, by itself or one piece of it. */
+const roles: readonly Role[] = valuesOf('signIn');
 export type Location = Readonly<{ origin: string; documentId: string; step: number }>;
+/** What we did, and where. Never where the site is: the page says that. */
 export type Session = Location & Readonly<{
   ticket: string;
   until: number;
@@ -32,6 +37,11 @@ export function restore(raw: unknown, now: number): Session | undefined {
   };
 }
 
+/** What the page asks for, less what we already did. */
+function pending(targets: readonly Target[], done: Session | undefined): readonly Target[] {
+  return targets.filter(({ role }) => !done?.given.includes(role) && !done?.missing.includes(role));
+}
+
 export function decide(previous: Session | undefined, at: Location, verdict: Verdict, now: number,
   written: readonly number[], occupied: readonly number[]): Decision {
   if (previous && (at.origin !== previous.origin || now >= previous.until)) return { type: 'stop' };
@@ -41,8 +51,7 @@ export function decide(previous: Session | undefined, at: Location, verdict: Ver
           targets: [verdict.candidate] };
   }
   if (verdict.kind === 'match') {
-    const targets = verdict.targets.filter(({ role }) =>
-      !previous?.given.includes(role) && !previous?.missing.includes(role));
+    const targets = pending(asked(verdict).targets, previous);
     const has = (list: readonly number[]) => ({ refs }: Target) => refs.some((ref) => list.includes(ref));
     // A typed username tells which account it is; a typed secret is about to
     // be lost, so the user chooses what replaces it.

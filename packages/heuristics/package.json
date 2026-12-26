@@ -5,6 +5,12 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": "./src/index.ts",
-  "scripts": { "typecheck": "tsc --noEmit", "test": "node --test" },
-  "dependencies": { "@kryptopass/page-messages": "workspace:*" }
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@kryptopass/operation": "workspace:*",
+    "@kryptopass/page-messages": "workspace:*"
+  }
 }

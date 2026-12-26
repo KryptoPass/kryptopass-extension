@@ -2,6 +2,7 @@ import type { Place, Reply, Request } from '@kryptopass/connection';
 import type { Judgement, Opinion } from '@kryptopass/decision';
 import type { Area, Group, Shown, Snapshot, Who, Write } from '@kryptopass/page-messages';
 import type { Role } from '@kryptopass/heuristics';
+import type { Operation } from '@kryptopass/operation';
 import type { Session } from '@kryptopass/session';
 
 export type Address = { tabId: number; documentId: string };
@@ -12,7 +13,7 @@ export type Ready = { area: Area | null; shown: Shown };
 export type Told =
   | { what: 'unreadable'; error: unknown }
   | { what: 'decided'; judgement: Judgement; ms: number }
-  | { what: 'planned'; step: number; follows: boolean; plan: 'stop' | 'wait' | 'request' | 'noFields' | 'filledFields';
+  | { what: 'planned'; step: number; operation: Operation | null; follows: boolean; plan: 'stop' | 'wait' | 'request' | 'noFields' | 'filledFields';
       gesture?: 'login' | 'change' | 'guess'; fields?: readonly Role[] }
   | { what: 'userUnclear' }
   | { what: 'filled'; fields: readonly Role[] };

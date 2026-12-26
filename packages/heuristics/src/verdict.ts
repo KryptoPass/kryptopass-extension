@@ -1,6 +1,9 @@
+import type { Value } from '@kryptopass/operation';
+
 export type Intent = 'login' | 'signup' | 'passwordChange' | 'recovery'
   | 'verification' | 'other' | 'uncertain';
-export type Role = 'username' | 'password' | 'oneTimeCode';
+/** What a field takes. */
+export type Role = Value;
 /** Several cells can share one code, requested once from the vault. */
 export type Target<R extends Role = Role> = Readonly<{ refs: readonly [number, ...number[]]; role: R }>;
 export type Reason = 'autocomplete' | 'fieldLabel' | 'heading' | 'action'

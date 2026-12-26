@@ -16,8 +16,8 @@ function tell(tab: number, told: Told): void {
     case 'userUnclear': return log.info('stopped', { tab, reason: 'userUnclear' });
     case 'filled': return log.info('filled', { tab, fields: told.fields });
     case 'planned': {
-      const { step, follows, plan, gesture, fields } = told;
-      return log.info('planned', { tab, step, follows, plan, gesture, fields });
+      const { step, operation, follows, plan, gesture, fields } = told;
+      return log.info('planned', { tab, step, operation: operation ?? 'unknown', follows, plan, gesture, fields });
     }
   }
 }
