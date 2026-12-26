@@ -1,8 +1,8 @@
 // What a person does in each page, and the account that KryptoPass must end up
 // offering to save: `null` if none.
-const EMAIL = 'ana@example.org';
+export const EMAIL = 'ana@example.org';
 const ALIAS = 'ana';
-const PASSWORD = 'inventada-123';
+export const PASSWORD = 'inventada-123';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** One tab and the hands on it. */

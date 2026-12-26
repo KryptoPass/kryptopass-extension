@@ -53,6 +53,12 @@ página los formularios que encuentra, para qué cree el modelo que son, qué es
 campo y qué harían las reglas. La etiqueta abre el texto exacto que lee el modelo.
 No muestra lo escrito en los campos. `pnpm build` vuelve a la versión normal.
 
+## Si algo falla
+
+Clic derecho en el icono de la extensión, «Ver registro». Cada línea dice la fase y el
+motivo. `hostNotInstalled` es que falta conectar el navegador con KryptoPass: actívalo en
+Ajustes, Navegadores, o con `just install-host` si la extensión se cargó a mano.
+
 ## Cómo funciona
 
 | Carpeta | Qué hace |
@@ -61,6 +67,7 @@ No muestra lo escrito en los campos. `pnpm build` vuelve a la versión normal.
 | `packages/page-messages/` | Tipos y validación de mensajes entre la página y la extensión |
 | `packages/page-parser/` | Describe los grupos de campos y conserva sus nodos en la página |
 | `packages/heuristics/` | Clasifica el formulario y propone destinos en el service worker |
+| `packages/log/` | Registro de sucesos, sin datos del usuario ni del sitio |
 | `packages/zap/` | Pregunta a Zap, un modelo local, para qué es el formulario |
 | `lib/page/` | Observa cambios y rellena los campos indicados tras un gesto |
 | `packages/decision/` | Junta reglas y modelo: rellenar, preguntar o nada |

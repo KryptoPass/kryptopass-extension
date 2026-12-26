@@ -16,6 +16,7 @@
     "@kryptopass/connection": "workspace:*",
     "@kryptopass/decision": "workspace:*",
     "@kryptopass/heuristics": "workspace:*",
+    "@kryptopass/log": "workspace:*",
     "@kryptopass/page-messages": "workspace:*",
     "@kryptopass/page-parser": "workspace:*",
     "@kryptopass/save-flow": "workspace:*",

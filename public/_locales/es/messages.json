@@ -24,5 +24,11 @@
   },
   "pageChanged": {
     "message": "No se pudo rellenar esta página. Vuelve a intentarlo."
+  },
+  "log": {
+    "message": "Ver registro"
+  },
+  "copy": {
+    "message": "Copiar"
   }
 }

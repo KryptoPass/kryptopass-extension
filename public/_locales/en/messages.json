@@ -24,5 +24,11 @@
   },
   "pageChanged": {
     "message": "Could not fill this page. Try again."
+  },
+  "log": {
+    "message": "View log"
+  },
+  "copy": {
+    "message": "Copy"
   }
 }

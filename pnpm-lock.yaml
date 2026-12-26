@@ -21,6 +21,9 @@ importers:
       '@kryptopass/heuristics':
         specifier: workspace:*
         version: link:packages/heuristics
+      '@kryptopass/log':
+        specifier: workspace:*
+        version: link:packages/log
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:packages/page-messages
@@ -75,6 +78,12 @@ importers:
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:../page-messages
+
+  packages/log:
+    dependencies:
+      '@logtape/logtape':
+        specifier: 2.4.3
+        version: 2.4.3
 
   packages/page-messages: {}
 
@@ -170,6 +179,9 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@logtape/logtape@2.4.3':
+    resolution: {integrity: sha512-EkXZ9QjKT3yTeA3HN3eCNlMJ0heTx3+WIC1RUAH68qvkqIZRwIbRSBzM7vBXSjtf4qSON9h0j9X1gvQeIywr+w==}
 
   '@oxc-project/types@0.163.0':
     resolution: {integrity: sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w==}
@@ -1019,6 +1031,8 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  '@logtape/logtape@2.4.3': {}
 
   '@oxc-project/types@0.163.0': {}
 

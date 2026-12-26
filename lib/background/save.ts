@@ -1,12 +1,15 @@
 import { browser } from 'wxt/browser';
 import type { Request } from '@kryptopass/connection';
+import { logger } from '@kryptopass/log';
 import type { SaveMessage } from '@kryptopass/page-messages';
 import { SaveFlows, Secret } from '@kryptopass/save-flow';
+import { reasonOf } from './fault';
 import { ask } from './host';
 import { drop, recall, remember, settle } from './identity';
 import { forget } from './login';
 import type { Address } from './page';
 
+const log = logger('save');
 /** How long the page watches for the sign-in to come back. */
 const WATCH_MS = 60_000;
 
@@ -14,7 +17,8 @@ const WATCH_MS = 60_000;
 // one, so a slow Offer cannot arrive after its Withdraw.
 let delivery: Promise<unknown> = Promise.resolve();
 function deliver(request: Request): void {
-  delivery = delivery.then(() => ask(request, new AbortController().signal)).catch(() => {});
+  delivery = delivery.then(() => ask(request, new AbortController().signal))
+    .catch((error: unknown) => log.warn('undelivered', { request: request.type, reason: reasonOf(error) }));
 }
 
 const flows = new SaveFlows({
@@ -23,8 +27,14 @@ const flows = new SaveFlows({
   probe(tabId, attempt) {
     void browser.tabs.sendMessage(tabId, { v: 1, type: 'progress', attempt }, { frameId: 0 }).catch(() => {});
   },
-  offer: (account) => deliver({ type: 'offer', ...account }),
-  withdraw: () => deliver({ type: 'withdraw' }),
+  offer(account) {
+    log.info('offered');
+    deliver({ type: 'offer', ...account });
+  },
+  withdraw() {
+    log.info('withdrawn');
+    deliver({ type: 'withdraw' });
+  },
   // Not before: after a wrong password, only the password is asked again.
   settled: (tabId, username) => void drop(tabId, username).catch(() => {}),
 });
@@ -42,10 +52,12 @@ export function saving({ tabId, documentId }: Address, origin: string, message: 
   if (!/^https:\/\//.test(origin) && !/^http:\/\/localhost(:\d+)?$/.test(origin)) return;
   switch (message.type) {
     case 'named':
+      log.debug('named', { tab: tabId });
       void remember(tabId, origin, message.username).catch(() => {});
       return;
     case 'submitted': {
       const { attempt, username, sure, password } = message;
+      log.info('submitted', { tab: tabId, user: !username ? 'none' : sure ? 'field' : 'page' });
       // A different, manually typed login cannot inherit an earlier OTP ticket.
       void forget(tabId).catch(() => {});
       flows.submit({
@@ -58,7 +70,9 @@ export function saving({ tabId, documentId }: Address, origin: string, message: 
     }
     default: {
       const { type, attempt } = message;
-      return flows.report(tabId, attempt, { type, documentId, origin }) ? Date.now() + WATCH_MS : undefined;
+      const follows = flows.report(tabId, attempt, { type, documentId, origin });
+      log.debug(type, { tab: tabId, follows });
+      return follows ? Date.now() + WATCH_MS : undefined;
     }
   }
 }

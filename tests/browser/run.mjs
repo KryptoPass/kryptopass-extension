@@ -5,7 +5,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright-core';
-import { cases, Person } from './cases.mjs';
+import { cases, EMAIL, PASSWORD, Person } from './cases.mjs';
 import { serve } from './server.mjs';
 
 const built = process.env.KRYPTOPASS_TEST_EXTENSION ?? join(import.meta.dirname, '../../.output/chrome-mv3');
@@ -14,6 +14,17 @@ const extension = 'kdfmfcgdjajalkodhdolglbckmonopai';
 const HOST = 'org.kryptopass.fill';
 /** Enough to advance, wait for a rejection and offer. */
 const SETTLED_MS = 2500;
+
+/** Nothing of the user nor of the site may reach the log. */
+async function checkLog(context, secrets) {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extension}/log.html`);
+  const { log } = await page.evaluate(() => chrome.storage.session.get('log'));
+  await page.close();
+  if (!log?.length) throw new Error('nothing was noted');
+  const text = JSON.stringify(log);
+  if (secrets.some((secret) => text.includes(secret))) throw new Error('the log says too much');
+}
 
 /** What is still being asked once everything the host was told is applied. */
 function standing(log) {
@@ -47,6 +58,7 @@ async function attempt(act, sites) {
     const world = { context, extension, person: async () => new Person(await context.newPage(), sites) };
     await act(new Person(context.pages()[0], sites), world);
     await new Promise((resolve) => setTimeout(resolve, SETTLED_MS));
+    await checkLog(context, [EMAIL, PASSWORD, 'localhost', 'http']);
     return standing(await readFile(log, 'utf8'));
   } finally {
     await context?.close();

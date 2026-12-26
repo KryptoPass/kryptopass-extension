@@ -1,7 +1,7 @@
 # Arquitectura
 
 El prototipo ya separa `page-messages`, `page-parser`, `heuristics`, `session`,
-`connection`, `zap`, `decision`, `submission` y `save-flow`. El resto de los paquetes describe el objetivo.
+`connection`, `zap`, `decision`, `submission`, `save-flow` y `log`. El resto de los paquetes describe el objetivo.
 Primero se divide por **confianza** y después por **responsabilidad**.
 
 ## Zonas
@@ -38,6 +38,7 @@ además hacerse pasar por él.
 | `session` | extensión | Gesto, caducidad y qué se entregó ya |
 | `save-flow` | extensión | Acceso enviado → cuándo ofrecer guardarlo |
 | `connection` | extensión | Puerto nativo, validación de respuestas y errores |
+| `log` | extensión | Qué ha pasado y por qué, sin datos del usuario ni del sitio |
 | `host-contract` | extensión y host | DTO hacia el escritorio; origen en Rust, TypeScript generado |
 
 Los puntos de entrada de WXT solo conectan paquetes.
@@ -82,6 +83,17 @@ packages/heuristics/
 
 Las reglas 1, 5 y 7 las comprueba la herramienta, no la revisión: dependencias
 declaradas por paquete y tipos distintos por zona (sin DOM en la extensión).
+
+## Registro
+
+El service worker anota con LogTape, a través de `log`, cada fase de rellenar y guardar
+y el motivo de cada fallo (`lib/background/fault.ts`). Va a su consola y a
+`storage.session`, con los 400 últimos sucesos; se borra al cerrar el navegador. Se ve
+con clic derecho en el icono, «Ver registro».
+
+Solo admite números y palabras del código: un texto cualquiera no compila. Los mensajes
+de error del navegador pueden llevar una dirección, así que se traducen a un motivo.
+Los paquetes de lógica no anotan: devuelven su motivo.
 
 ## Flujo actual
 

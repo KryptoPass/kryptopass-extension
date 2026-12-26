@@ -4,6 +4,7 @@ import {
   type Area, type Command, type SaveMessage, type Shown, type Snapshot, type Who, type Write,
 } from '@kryptopass/page-messages';
 import type { Place } from '@kryptopass/connection';
+import { Fault } from './fault';
 
 export type Address = { tabId: number; documentId: string };
 export type Page = Address & { origin: string; path: string; snapshot: Snapshot };
@@ -39,7 +40,7 @@ export function listen(changed: (address: Address, origin: string, step: number)
 
 export async function inject(tabId: number): Promise<Address> {
   const [frame] = await browser.scripting.executeScript({ target: { tabId }, files: ['/page.js'] });
-  if (!frame?.documentId || frame.frameId !== 0) throw new Error('missing top document');
+  if (!frame?.documentId || frame.frameId !== 0) throw new Fault('noTopDocument');
   return { tabId, documentId: frame.documentId };
 }
 
@@ -58,7 +59,7 @@ async function send({ tabId, documentId }: Address, command: Command): Promise<u
     return await Promise.race([
       browser.tabs.sendMessage(tabId, command, { documentId }),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('document unavailable')), 4000);
+        timer = setTimeout(() => reject(new Fault('pageSilent')), 4000);
       }),
     ]);
   } finally {
@@ -72,7 +73,7 @@ export async function scan(address: Address, manual = false): Promise<Page> {
   pending.set(tabId, request);
   try {
     const ack = await send(address, { v: 1, type: 'scan', manual });
-    if (ack !== true || !request.page) throw new Error('missing snapshot');
+    if (ack !== true || !request.page) throw new Fault('noSnapshot');
     return request.page;
   } finally {
     pending.delete(tabId);
@@ -110,5 +111,5 @@ export async function write(page: Page, writes: Write[], until: number): Promise
 }
 
 export async function watch(address: Address, until: number): Promise<void> {
-  if (await send(address, { v: 1, type: 'watch', until }) !== true) throw new Error('watch failed');
+  if (await send(address, { v: 1, type: 'watch', until }) !== true) throw new Fault('watchRefused');
 }
