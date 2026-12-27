@@ -94,6 +94,9 @@ importers:
       '@kryptopass/heuristics':
         specifier: workspace:*
         version: link:../heuristics
+      '@kryptopass/operation':
+        specifier: workspace:*
+        version: link:../operation
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:../page-messages

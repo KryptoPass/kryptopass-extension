@@ -2,8 +2,8 @@ import { browser } from 'wxt/browser';
 import { resolve, understand, type Decision, type Opinion, type Reading } from '@kryptopass/decision';
 import { classify, type Verdict } from '@kryptopass/heuristics';
 import { readPageMessage } from '@kryptopass/page-messages';
-import { explain } from '@kryptopass/zap';
-import { read } from './zap';
+import { explain } from '@kryptopass/zap/format';
+import { read } from './model';
 
 /** Only for the `view` build: what the model and the rules say of each form, and what both would do. */
 export type Seen = Readonly<{ id: number; opinion: Opinion; verdict: Verdict; decision: Decision; reading: Reading; text: readonly string[] }>;

@@ -15,6 +15,8 @@ type Targets = readonly [Target, ...Target[]];
 export type Why =
   | 'agreed' | 'modelOnly' | 'rulesOnly'
   | 'modelDisagrees' | 'modelProposes' | 'pageDenies' | 'noCue'
+  /** Only says whose password was forgotten. */
+  | 'forgotten'
   | 'ruledOut' | 'notEligible' | 'unclear';
 /** `ask` always shows the user what will be filled before anything is given. */
 export type Decision = Readonly<{ purpose: Intent; why: Why }> & (
@@ -111,6 +113,28 @@ export type Judgement = Readonly<{
  * steps that follow by themselves nobody can be asked, so the model fills only
  * what it is sure of. */
 export async function judge(input: HeuristicsInput, manual: boolean, read: Read): Promise<Judgement> {
+  const judgement = await form(input, manual, read);
+  return (manual && forgotten(input, judgement)) || judgement;
+}
+
+/** A form to recover the password takes a username and nothing else. The user
+ * always chooses it: no permission to sign in covers this. */
+function forgotten({ groups }: HeuristicsInput, judgement: Judgement): Judgement | undefined {
+  const { reading, verdict, decision } = judgement;
+  if (reading?.flow !== 'recover' || decision.action !== 'nothing') return;
+  const [only, ...others] = reading.fields.filter(({ holds }) => holds === 'identity');
+  const group = groups.find(({ fields }) => fields.some(({ ref }) => ref === only?.ref));
+  const field = group?.fields.find(({ ref }) => ref === only!.ref);
+  if (!group || others.length || group.truncated || !field?.editable) return;
+  const candidate = { role: 'username', refs: [field.ref] } as const;
+  return {
+    ...judgement, asks: true,
+    decision: { action: 'ask', purpose: 'recovery', why: 'forgotten', targets: [candidate] },
+    verdict: { kind: 'offerUsername', intent: 'uncertain', group: group.id, reasons: verdict.reasons, candidate },
+  };
+}
+
+async function form(input: HeuristicsInput, manual: boolean, read: Read): Promise<Judgement> {
   const verdict = classify(input, manual);
   const chosen = input.groups.find(({ id }) => id === verdict.group);
   if (chosen) {

@@ -5,7 +5,7 @@ import { Refusal, type Refused } from '@kryptopass/fill-flow';
 export type Reason =
   | 'noTopDocument' | 'noSnapshot' | 'watchRefused' | 'pageSilent' | Refused
   | 'hostUnavailable' | 'hostNotInstalled' | 'hostForbidden' | 'hostExited' | 'hostRefused' | 'hostInvalid'
-  | 'notAllowed' | 'noReceiver' | 'tabGone' | 'slow' | 'unexpected';
+  | 'notAllowed' | 'noReceiver' | 'tabGone' | 'slow' | 'noModel' | 'unexpected';
 
 export class Fault extends Error {
   readonly reason: Reason;

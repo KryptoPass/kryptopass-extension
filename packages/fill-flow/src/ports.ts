@@ -18,7 +18,9 @@ export type Told =
   | { what: 'planned'; step: number; reading: Reading | null; answered: boolean; follows: boolean; plan: 'stop' | 'wait' | 'request' | 'noFields' | 'filledFields';
       gesture?: 'login' | 'change' | 'guess'; fields?: readonly Role[] }
   | { what: 'userUnclear' }
-  | { what: 'filled'; fields: readonly Role[] };
+  | { what: 'filled'; fields: readonly Role[] }
+  /** The page emptied something and got it once more. */
+  | { what: 'mended'; fields: readonly Role[] };
 
 /** What the flow needs from outside. */
 export type Ports = Readonly<{
@@ -48,7 +50,9 @@ export type Ports = Readonly<{
 
 /** Why the flow refuses to go on. */
 export type Refused = 'fieldsNotReady' | 'documentChanged' | 'decisionChanged' | 'fieldsChanged' | 'userChanged'
-  | 'incompleteReplacement' | 'codeDoesNotFit' | 'writeFailed';
+  | 'incompleteReplacement' | 'codeDoesNotFit' | 'writeFailed'
+  /** The page does not keep what is written in it. */
+  | 'erased';
 
 export class Refusal extends Error {
   readonly reason: Refused;

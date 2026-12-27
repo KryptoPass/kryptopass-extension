@@ -32,6 +32,7 @@ type Context = Input & {
   question?: steps.Question;
   delivery?: steps.Delivery;
   checked?: steps.Checked;
+  written?: steps.Written;
   notice?: Notice;
   error?: unknown;
 };
@@ -85,7 +86,18 @@ export const fillMachine = setup({
       const { session } = checked!;
       if (!complete(session)) await ports.save(tabId, session);
     }),
-    write: fromPromise(({ input }: Step) => steps.write(input.ports, before(input), input.checked!, input.delivery!.received, input.doubt)),
+    write: fromPromise(async ({ input }: Step) => {
+      const { received } = input.delivery!;
+      const written = await steps.write(input.ports, before(input), input.checked!, received);
+      if (written.whole) await steps.finish(input.ports, before(input), received, input.doubt);
+      return written;
+    }),
+    mend: fromPromise(async ({ input, signal }: Step & { signal: AbortSignal }) => {
+      const { received } = input.delivery!;
+      const end = await steps.mend(input.ports, before(input), input.checked!, input.written!, received, signal);
+      if (!signal.aborted && !input.written!.whole) await steps.finish(input.ports, before(input), received, input.doubt);
+      return end;
+    }),
     watch: fromPromise(({ input }: Step) => input.ports.watch(input.page!, input.checked!.session.until)),
     notify: fromPromise(async ({ input, signal }: Step & { signal: AbortSignal }) => {
       await input.withdrawn();
@@ -110,6 +122,7 @@ export const fillMachine = setup({
     wipe: ({ context }) => {
       context.delivery?.values.take();
       context.checked?.values.take();
+      context.written?.values.take();
     },
   },
 }).createMachine({
@@ -257,7 +270,25 @@ export const fillMachine = setup({
         src: 'write', input: ({ context }) => context,
         onDone: [
           { guard: 'interrupted', target: 'stopping' },
+          { target: 'mending', actions: assign({ written: ({ event }) => event.output }) },
+        ],
+        onError: { target: 'stopping', actions: assign({ error: ({ event }) => event.error }) },
+      },
+    },
+    // The page may undo what was written. Whoever comes next does not wait.
+    mending: {
+      on: { interrupted: { target: 'stopping', actions: 'interrupt' } },
+      invoke: {
+        src: 'mend', input: ({ context }) => context,
+        onDone: [
           { guard: 'finished', target: 'stopping' },
+          { guard: ({ event }) => event.output === 'left', target: 'over' },
+          // Looking at the page took note of its new fields: nobody else will
+          // speak of them, so the login goes on from here.
+          { guard: ({ event }) => event.output === 'next', target: 'scanning', actions: assign(({ context }) => ({
+            previous: context.checked!.session, address: context.page!, change: undefined, question: undefined,
+            doubt: undefined, delivery: undefined, checked: undefined, written: undefined,
+          })) },
           { target: 'watching' },
         ],
         onError: { target: 'stopping', actions: assign({ error: ({ event }) => event.error }) },

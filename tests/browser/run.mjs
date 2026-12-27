@@ -40,17 +40,21 @@ function standing(log) {
 
 /** What the host was told, once there are as many as `least`. */
 async function told(file, least = 0) {
-  for (let left = 40; ; left--) {
+  for (let left = 100; ; left--) {
     const types = (await readFile(file, 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line).type);
     if (types.length >= least || !left) return types;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
 
+async function notes(context) {
+  const { log = [] } = await context.serviceWorkers()[0].evaluate(() => chrome.storage.session.get('log'));
+  return log;
+}
+
 /** The flow of each form that was read, from the log. */
 async function flows(context) {
-  const { log = [] } = await context.serviceWorkers()[0].evaluate(() => chrome.storage.session.get('log'));
-  return log.filter(({ what }) => what === 'planned').map(({ fields }) => fields.flow);
+  return (await notes(context)).filter(({ what }) => what === 'planned').map(({ fields }) => fields.flow);
 }
 
 /** The same as a click on the icon, which a page of the browser cannot do. */
@@ -84,6 +88,7 @@ async function attempt(act, sites) {
     const world = { context, extension, person: async () => new Person(await context.newPage(), sites),
       gesture: (person) => gesture(context, person), asked: (least) => told(log, least),
       flows: () => flows(context),
+      noted: async (name) => (await notes(context)).filter(({ what }) => what === name).length,
       gestures: async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean)
         .map((line) => JSON.parse(line).gesture).filter(Boolean), hold: () => writeFile(join(profile, 'hold'), ''),
       release: () => rm(join(profile, 'hold')), sleep: () => sleep(world) };

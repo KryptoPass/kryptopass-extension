@@ -25,7 +25,7 @@ const whys: Record<string, string> = {
   agreed: 'los dos coinciden', rulesOnly: 'lo dicen las reglas', modelDisagrees: 'el modelo no está de acuerdo',
   noCue: 'nada dice que sea un acceso y el modelo no lo confirma',
   modelOnly: 'lo dice el modelo', pageDenies: 'el modelo lo dice, pero la página declara otra cosa',
-  modelProposes: 'lo propone el modelo', ruledOut: 'el modelo ve otra cosa', notEligible: 'no se puede rellenar',
+  forgotten: 'solo pide el usuario', modelProposes: 'lo propone el modelo', ruledOut: 'el modelo ve otra cosa', notEligible: 'no se puede rellenar',
   unclear: 'no está claro',
 };
 const flows: Record<string, string> = {

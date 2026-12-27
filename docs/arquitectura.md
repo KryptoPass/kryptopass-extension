@@ -187,6 +187,20 @@ descartado. Solo se guarda un resumen SHA-256 en `storage.session`, hasta cerrar
 navegador: tras bloquear, KryptoPass vuelve a preguntar de todos modos, así que
 guardarlo en la bóveda no ahorraría nada.
 
+**Recuperar la contraseña** solo recibe el usuario. Va como `guess`: siempre se elige la
+cuenta, no se recuerda ningún permiso y el acceso termina ahí, porque su código llega
+por correo.
+
+**Tras escribir** se mira la página dos veces más, en medio segundo. Si vació los campos y
+los vuelve a pedir, se le da lo mismo una sola vez más, nunca un código.
+
+**Dónde corre Zap.** En un worker propio, para que cargarlo no pare el relleno: dentro del
+service worker lo detenía 280 ms, y segundos en un equipo cargado; ahora, 6 ms. Un
+service worker no puede lanzar otro, así que lo hace una página oculta (`offscreen`) que
+solo pasa mensajes y no acepta los de una web. Sigue viva aunque el service worker
+duerma, y se cierra a los 5 minutos sin uso para devolver la memoria. Firefox no tiene
+`offscreen`, pero su fondo sí puede lanzar el worker: solo cambiaría `background/model.ts`.
+
 `understand` lee además qué pide la página, aunque no se vaya a rellenar: operación,
 flujo y contenido de cada campo. Cada flujo nuevo parte de esa lectura, y uno que
 genere o cambie una contraseña exige que sea segura (`sure`).

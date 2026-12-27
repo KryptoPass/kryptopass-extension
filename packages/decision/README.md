@@ -40,6 +40,7 @@ Medido el 2026-12-26 con 483 formularios etiquetados. Aciertos de los que dice c
 En los campos de contraseña, el modelo toma por nueva 1 de 189 en los accesos y reconoce
 145 de 150 en los registros (umbral del 20 %). Falta medir de verdad el cambio de
 contraseña: solo hay un formulario etiquetado y ninguno de recuperar con contraseña nueva.
+Recuperar ofrece el usuario en 17 de 22 (9 sin Zap) y en 2 de 461 que no lo eran.
 
 ## Zap primero (2026-12-26)
 

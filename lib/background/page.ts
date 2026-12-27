@@ -6,8 +6,10 @@ import {
 import type { Place } from '@kryptopass/connection';
 import type { Address, Page, Ready, Written } from '@kryptopass/fill-flow';
 import { Fault } from './fault';
+import { patient } from './patience';
 
 export type { Address, Page } from '@kryptopass/fill-flow';
+const SILENCE_MS = 4000;
 const pending = new Map<number, { documentId: string; page?: Page }>();
 const size = (text: string) => new TextEncoder().encode(text).length;
 
@@ -51,20 +53,8 @@ export async function currentDocument(tabId: number): Promise<string | undefined
   return frame?.documentId;
 }
 
-async function send({ tabId, documentId }: Address, command: Command): Promise<unknown> {
-  // A suspended document may never answer. Only the native chooser, never
-  // a page command, should keep the tab queue occupied for minutes.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      browser.tabs.sendMessage(tabId, command, { documentId }),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Fault('pageSilent')), 4000);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+function send({ tabId, documentId }: Address, command: Command): Promise<unknown> {
+  return patient(browser.tabs.sendMessage(tabId, command, { documentId }), SILENCE_MS, () => new Fault('pageSilent'));
 }
 
 export async function scan(address: Address, manual = false): Promise<Page> {

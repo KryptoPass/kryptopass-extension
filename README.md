@@ -70,6 +70,7 @@ Ajustes, Navegadores, o con `just install-host` si la extensión se cargó a man
 | `packages/log/` | Registro de sucesos, sin datos del usuario ni del sitio |
 | `packages/zap/` | Pregunta a Zap, un modelo local, para qué es el formulario |
 | `lib/page/` | Observa cambios y rellena los campos indicados tras un gesto |
+| `lib/model/`, `entrypoints/offscreen/` | El worker donde corre Zap y la página oculta que lo lanza |
 | `packages/decision/` | Junta reglas y modelo: rellenar, preguntar o nada |
 | `packages/submission/` | Reconoce en la página qué ha enviado el usuario |
 | `packages/operation/` | Nombra las operaciones con una cuenta y sus piezas |
@@ -101,8 +102,9 @@ Ajustes, Navegadores, o con `just install-host` si la extensión se cargó a man
   otra. Si la página muestra varios usuarios, el gesto abre el selector.
 - Si solo reconoce un posible usuario con foco, siempre pregunta. Tras elegir,
   espera un paso claro. Una segunda oferta de usuario termina la sesión.
-- No envía el formulario. El relleno se abstiene ante señales de registro, recuperación
-  o cambio de contraseña. Una abstención durante un acceso conserva el plazo.
+- No envía el formulario. El relleno se abstiene ante señales de registro
+  o cambio de contraseña. Al recuperar una contraseña solo ofrece el usuario, y
+  siempre pregunta cuál. Una abstención durante un acceso conserva el plazo.
 - Un código numérico puede ocupar de cuatro a ocho casillas individuales
   vacías del mismo grupo. Deben indicar que es un código de verificación y
   coincidir en número con sus dígitos.

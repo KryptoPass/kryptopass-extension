@@ -1,6 +1,7 @@
 import type { Request, Values } from '@kryptopass/connection';
 import { judge, type Judgement } from '@kryptopass/decision';
 import type { Role, Target, Verdict } from '@kryptopass/heuristics';
+import { valuesOf } from '@kryptopass/operation';
 import type { Who, Write } from '@kryptopass/page-messages';
 import { decide, record, shape, type Session } from '@kryptopass/session';
 import { Once, Refusal, type Page, type Ports, type Ready } from './ports.ts';
@@ -169,11 +170,16 @@ export async function check(ports: Ports, before: Before, delivery: Delivery): P
   const spot = await locate(ports, before, received);
   writesFor(spot.targets, values);
   const { origin, documentId, snapshot: { step } } = spot.page;
-  return { spot, session: record(previous, { origin, documentId, step }, ticket, fields, received, at), values: new Once(values) };
+  // Nothing follows a recovery: its code comes by mail, and its password is new.
+  const asked = before.judgement.decision.purpose === 'recovery' ? valuesOf('signIn') : fields;
+  return { spot, session: record(previous, { origin, documentId, step }, ticket, asked, received, at), values: new Once(values) };
 }
 
-export async function write(ports: Ports, before: Before, { spot, session, values }: Checked, received: readonly Role[],
-  doubt: string | undefined): Promise<void> {
+/** Whether everything went in, and what was given, to look at it once more. */
+export type Written = Readonly<{ whole: boolean; values: Once<Values> }>;
+
+export async function write(ports: Ports, before: Before, { spot, session, values }: Checked,
+  received: readonly Role[]): Promise<Written> {
   const own = values.take() ?? {};
   const put = ({ page, targets }: Spot) => {
     const writes = writesFor(targets, own);
@@ -182,8 +188,63 @@ export async function write(ports: Ports, before: Before, { spot, session, value
   let done = await put(spot);
   // Redrawn just before writing. Only if nothing went in: never write twice.
   if (done === 'none') done = await put(await locate(ports, before, received));
-  if (done !== 'all') throw new Refusal('writeFailed');
-  const { tabId, origin } = before.page;
-  ports.tell(tabId, { what: 'filled', fields: received });
-  if (doubt !== undefined && received.length) await ports.remember(origin, doubt).catch(() => {});
+  return { whole: done === 'all', values: new Once(own) };
+}
+
+/** When to look at what was written: most sites react at once. */
+const CHECKS = [150, 350] as const;
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Some sites empty or redraw their fields when something is written. If the
+ * page asks again for what was just given, give it once more. Says whether the
+ * page has gone on in the meantime: to another document or to new fields. */
+export async function mend(ports: Ports, before: Before, { spot, session }: Checked, written: Written,
+  received: readonly Role[], signal: AbortSignal): Promise<'left' | 'next' | 'settled'> {
+  const { tabId, origin, documentId } = before.page;
+  const own = written.values.take() ?? {};
+  // Never a code: a site that empties it has probably tried it already.
+  const roles: readonly Role[] = received.filter((role) => role !== 'oneTimeCode');
+  let { whole } = written;
+  let again = false;
+  let step = spot.page.snapshot.step;
+  for (const wait of roles.length ? CHECKS : []) {
+    await ports.pause(wait);
+    if (signal.aborted) return 'settled';
+    const fresh = await ports.scan(before.page, true).catch(() => undefined);
+    // What a sign-in does: the next document speaks for itself.
+    if (!fresh || fresh.origin !== origin || fresh.documentId !== documentId) {
+      if (whole) return 'left';
+      break;
+    }
+    ({ step } = fresh.snapshot);
+    const { verdict } = await judge(fresh.snapshot.input, true,
+      async (group) => before.judgement.opinions.length ? ports.consult(group, fresh.path) : null);
+    const plan = planOf(fresh, verdict, undefined, ports.now());
+    const asked = plan.type === 'request' ? plan.targets.filter(({ role }) => roles.includes(role)) : [];
+    const has = occupied(fresh);
+    const full = new Set(fresh.snapshot.input.groups.flatMap(({ fields }) => fields).filter(({ empty }) => !empty)
+      .map(({ ref }) => ref));
+    const empty = asked.filter(({ refs }) => !refs.some((ref) => full.has(ref)));
+    if (!empty.length) continue;
+    if (again) throw new Refusal('erased');
+    const others = asked.filter(({ refs }) => refs.some((ref) => has.includes(ref)));
+    // Only a username can be told apart: nobody else's password is replaced.
+    if (others.some(({ role }) => role !== 'username')) break;
+    const user = others[0]?.refs[0] ?? null;
+    const refs = empty.flatMap((target) => target.refs);
+    const ready = await ports.prepare(fresh, refs, user);
+    if (!ready) continue;
+    if (user !== null && !(ready.shown && same(ready.shown, own.username ?? ''))) break;
+    if (signal.aborted) return 'settled';
+    again = true;
+    whole = await ports.write(fresh, writesFor(empty, own), session.until) === 'all';
+    ports.tell(tabId, { what: 'mended', fields: empty.map(({ role }) => role) });
+  }
+  if (!whole) throw new Refusal('writeFailed');
+  return step > spot.page.snapshot.step ? 'next' : 'settled';
+}
+
+export async function finish(ports: Ports, { page }: Before, received: readonly Role[], doubt: string | undefined): Promise<void> {
+  ports.tell(page.tabId, { what: 'filled', fields: received });
+  if (doubt !== undefined && received.length) await ports.remember(page.origin, doubt).catch(() => {});
 }

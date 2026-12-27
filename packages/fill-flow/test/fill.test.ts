@@ -17,14 +17,19 @@ function scene(overrides: Partial<Ports> = {}) {
   const log: string[] = [];
   const gestures: string[] = [];
   const sessions = new Map<number, Session>();
-  const page = { documentId: 'first', step: 1, group: 1, gone: 0, submit: 'Entrar', fields: [user, password] };
+  const page = { documentId: 'first', step: 1, group: 1, gone: 0, waits: 0, taken: '', submit: 'Entrar', fields: [user, password] };
   const clock = { now: 1_000 };
   const answers = new Set<string>();
+  /** The page keeps what is written in it. */
+  const hold = (writes: readonly { ref: number }[]) => {
+    page.fields = page.fields.map((field, index) =>
+      writes.some(({ ref }) => ref === index + 1) ? { ...field, empty: false, written: true } : field);
+  };
   let answer: ((reply: Reply | undefined) => void) | undefined;
-  const flows = new FillFlows({
+  const ports = {
     inject: async (tabId) => ({ tabId, documentId: page.documentId }),
     currentDocument: async () => page.documentId,
-    pause: async () => { log.push('pause'); page.gone--; },
+    pause: async () => { page.waits++; page.gone--; },
     scan: async ({ tabId, documentId }) => ({
       tabId, documentId, origin, path: '/',
       snapshot: { v: 1, type: 'snapshot', capture: 'c', step: page.step, input: { incomplete: false, groups: page.gone > 0 ? [] : [{
@@ -35,9 +40,13 @@ function scene(overrides: Partial<Ports> = {}) {
         })),
       }] } },
     }) as unknown as Page,
-    prepare: async () => ({ area: null, shown: null }),
+    prepare: async (_page, _refs, who) => ({ area: null, shown: typeof who === 'number' ? page.taken : null }),
     placeOf: async () => null,
-    write: async ({ tabId }, writes) => { log.push(`write ${tabId} ${writes.map(({ value }) => value)}`); return 'all'; },
+    write: async ({ tabId }, writes) => {
+      log.push(`write ${tabId} ${writes.map(({ value }) => value)}`);
+      hold(writes);
+      return 'all';
+    },
     watch: async ({ documentId }, until) => { log.push(until === 1 ? `release ${documentId}` : `watch ${documentId}`); },
     consult: async () => null,
     ask: (request: Request, signal) => {
@@ -58,9 +67,10 @@ function scene(overrides: Partial<Ports> = {}) {
     now: () => clock.now,
     tell: () => {},
     ...overrides,
-  });
+  } as { -readonly [K in keyof Ports]: Ports[K] };
+  const flows = new FillFlows(ports);
   return {
-    flows, log, gestures, page, sessions, clock,
+    flows, ports, log, gestures, page, sessions, clock, hold,
     reply: async (reply: Reply | undefined) => { await settle(); answer!(reply); },
   };
 }
@@ -88,6 +98,20 @@ test('goes on in the next page with what is missing', async () => {
   await reply(values({ password: 'secret' }));
   await end;
   assert.deepEqual(log, ['start', 'save', 'write 1 ana', 'watch first', 'continue', 'save', 'write 1 secret', 'watch second']);
+});
+
+test('keeps the login if the page leaves as soon as it is filled', async () => {
+  let gone = false;
+  const made = scene({ watch: async () => { if (gone) throw new Error('gone'); } });
+  const scan = made.ports.scan;
+  made.ports.scan = async (...all) => { if (gone) throw new Error('gone'); return scan(...all); };
+  const write = made.ports.write;
+  made.ports.write = async (...all) => { const done = await write(...all); gone = true; return done; };
+  made.page.fields = [user];
+  const end = made.flows.begin(1);
+  await made.reply(values({ username: 'ana' }));
+  await end;
+  assert.deepEqual(made.sessions.get(1)?.given, ['username']);
 });
 
 test('does nothing in a tab without a login, nor in a step already seen', async () => {
@@ -119,7 +143,8 @@ test('writes nothing if the form changed during the question', async () => {
   page.submit = 'Crear cuenta';
   await reply(both);
   await assert.rejects(end, { reason: 'decisionChanged' });
-  assert.deepEqual(log, ['start', 'pause', 'pause', 'pause', 'release first']);
+  assert.deepEqual(log, ['start', 'release first']);
+  assert.equal(page.waits, 3);
 });
 
 test('fills the form that was drawn again, also if it takes a moment', async () => {
@@ -130,7 +155,7 @@ test('fills the form that was drawn again, also if it takes a moment', async () 
     Object.assign(page, { group: 2, step: 2, gone, fields: [{ ...user, placeholder: 'Correo' }, password] });
     await reply(both);
     await end;
-    assert.deepEqual(log, ['start', ...Array(gone).fill('pause'), 'save', 'write 1 ana,secret', 'watch first']);
+    assert.deepEqual(log, ['start', 'save', 'write 1 ana,secret', 'watch first']);
   }
 });
 
@@ -155,15 +180,75 @@ test('does not follow the page to other fields', async () => {
 });
 
 test('writes once more only if nothing went in', async () => {
-  for (const [first, writes] of [['none', 2], ['some', 1]] as const) {
+  let count = 0;
+  const made = scene({ write: async (_page, writes) => {
+    if (!count++) return 'none';
+    made.hold(writes);
+    return 'all';
+  } });
+  const end = made.flows.begin(1);
+  await made.reply(both);
+  await end;
+  assert.equal(count, 2);
+});
+
+/** What the page keeps of each write, and how the fill ends. */
+async function written(keeps: readonly (readonly number[])[], fields = [user, password], reply = both) {
+  const all: string[] = [];
+  const made = scene({ write: async (_page, writes) => {
+    const kept = keeps[all.length] ?? [];
+    all.push(writes.map(({ value }) => value).join());
+    made.hold(writes.filter(({ ref }) => kept.includes(ref)));
+    return kept.length === writes.length ? 'all' : 'some';
+  } });
+  made.page.fields = fields;
+  const end = made.flows.begin(1);
+  await made.reply(reply);
+  return { all, error: await end.then(() => undefined, ({ reason }) => reason) };
+}
+
+test('gives once more what the page empties, and no more than once', async () => {
+  assert.deepEqual(await written([[1, 2]]), { all: ['ana,secret'], error: undefined });
+  assert.deepEqual(await written([[], [1, 2]]), { all: ['ana,secret', 'ana,secret'], error: undefined });
+  assert.deepEqual(await written([[1], [2]]), { all: ['ana,secret', 'secret'], error: undefined });
+  assert.deepEqual(await written([[], []]), { all: ['ana,secret', 'ana,secret'], error: 'erased' });
+});
+
+test('never gives a code twice', async () => {
+  const code = [{ label: 'Código', autocomplete: ['one-time-code'] }];
+  assert.deepEqual((await written([[]], code, values({ oneTimeCode: '123456' }))).all, ['123456']);
+});
+
+test('does not put the password beside the username of another person', async () => {
+  for (const [taken, writes] of [['Ana ', 2], ['otra', 1]] as const) {
     let count = 0;
-    const { flows, reply } = scene({ write: async () => count++ ? 'all' : first });
-    const end = flows.begin(1);
-    await reply(both);
-    if (first === 'none') await end;
-    else await assert.rejects(end, { reason: 'writeFailed' });
+    const made = scene({ write: async (_page, writes) => {
+      if (count++) made.hold(writes);
+      else made.page.fields = [{ ...user, empty: false }, password];
+      return 'all';
+    } });
+    made.page.taken = taken;
+    const end = made.flows.begin(1);
+    await made.reply(both);
+    await end;
     assert.equal(count, writes);
   }
+});
+
+test('goes on if the page moves to the next step right away', async () => {
+  const made = scene({ write: async (_page, writes) => {
+    made.log.push(`write ${writes.map(({ value }) => value)}`);
+    if (made.page.step === 1) Object.assign(made.page, { step: 2, fields: [password] });
+    else made.hold(writes);
+    return 'all';
+  } });
+  made.page.fields = [user];
+  const end = made.flows.begin(1);
+  await made.reply(values({ username: 'ana' }));
+  while (!made.log.includes('continue')) await settle();
+  await made.reply(values({ password: 'secret' }));
+  await end;
+  assert.deepEqual(made.log.filter((line) => /^(start|continue|write)/.test(line)), ['start', 'write ana', 'continue', 'write secret']);
 });
 
 test('another gesture withdraws the question, also from another tab', async () => {
@@ -241,7 +326,7 @@ test('says why it cannot fill', async () => {
 
 test('a failed fill does not block the tab', async () => {
   let fails = true;
-  const { flows, reply, log } = scene({ write: async () => { log.push('write'); return fails ? 'some' : 'all'; } });
+  const { flows, reply, log, hold } = scene({ write: async (_page, writes) => { log.push('write'); hold(writes); return fails ? 'some' : 'all'; } });
   const first = flows.begin(1);
   await reply(both);
   await assert.rejects(first, { reason: 'writeFailed' });
@@ -255,6 +340,7 @@ test('a failed fill does not block the tab', async () => {
 test('asks once about a doubtful form, until the site changes it', async () => {
   const { flows, page, gestures, reply } = scene();
   const fill = async (answer: Reply | undefined) => {
+    page.fields = page.fields.map((field) => ({ ...field, empty: true, written: false }));
     const end = flows.begin(1);
     await reply(answer);
     await end;

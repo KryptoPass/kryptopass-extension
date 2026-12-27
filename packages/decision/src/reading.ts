@@ -99,7 +99,9 @@ export function understand(group: Group, verdict: Verdict, opinion: Opinion | nu
     const holds = type === 'password' && role !== 'oneTimeCode' && guess?.is !== 'oneTimeCode'
       ? password(field, purpose, guess?.newPassword ?? 0)
       : role === 'username' ? 'identity' : role === 'oneTimeCode' ? 'code'
-        : guess && guess.confidence >= FIELD ? contents[guess.is] : null;
+        : guess ? guess.confidence >= FIELD ? contents[guess.is] : null
+          // Without the model, only what the field itself says.
+          : purpose === 'recovery' && (type === 'email' || field.autocomplete.includes('username')) ? 'identity' : null;
     return holds ? [{ ref, holds }] : [];
   });
   return {

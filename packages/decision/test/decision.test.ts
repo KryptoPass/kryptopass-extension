@@ -81,3 +81,16 @@ test('the steps that follow by themselves never ask', async () => {
   const step = await decide(form('Załóż konto'), null, false);
   assert.deepEqual([step.asks, step.kind], [false, 'match']);
 });
+
+test('a form to recover the password only gets a username, and always asks', async () => {
+  const forgot = (fields: Field[]): Group => ({ ...form('Restablecer contraseña'), fields });
+  const email = field(1, 'email', 'E-mail');
+  const chosen = { action: 'ask', why: 'forgotten', asks: true, kind: 'offerUsername' };
+  const sure: Opinion = { purposes: [{ is: 'recovery', confidence: 0.96 }],
+    fields: [{ ref: 1, is: 'email', confidence: 0.95, newPassword: 0 }] };
+  assert.deepEqual(await decide(forgot([email]), sure), chosen);
+  assert.deepEqual(await decide(forgot([email]), null), chosen);
+  assert.equal((await decide(forgot([email]), sure, false)).action, 'nothing');
+  assert.equal((await decide(forgot([{ ...email, editable: false }]), sure)).action, 'nothing');
+  assert.equal((await decide(forgot([email, field(2, 'password', 'Nueva contraseña', ['new-password'])]), sure)).action, 'nothing');
+});
