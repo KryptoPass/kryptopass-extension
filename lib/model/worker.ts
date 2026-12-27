@@ -14,11 +14,11 @@ async function load(): Promise<Zap> {
     if (!reply.ok) throw new Error('missing file');
     return reply;
   };
-  const [tokenizer, network] = await Promise.all([
-    file('/zap/tokenizer.json').then((reply) => reply.json()),
-    file('/zap/model.onnx').then((reply) => reply.arrayBuffer()),
+  const network = (name: string) => file(`/zap/${name}.onnx`).then((reply) => reply.arrayBuffer());
+  const [tokenizer, trunk, forms] = await Promise.all([
+    file('/zap/tokenizer.json').then((reply) => reply.json()), network('trunk'), network('forms'),
   ]);
-  const zap = await Zap.load({ tokenizer, network, wasm: new URL('/zap/ort.wasm', location.origin).href });
+  const zap = await Zap.load({ tokenizer, trunk, forms, rules: () => network('rules'), wasm: new URL('/zap/ort.wasm', location.origin).href });
   answer({ type: 'loaded', ms: performance.now() - started });
   return zap;
 }
@@ -31,9 +31,12 @@ function ready(): Promise<Zap> {
   return loading;
 }
 
-self.addEventListener('message', async ({ data: { id, group, path } }: MessageEvent<Question>) => {
+self.addEventListener('message', async ({ data }: MessageEvent<Question>) => {
+  const { id } = data;
   try {
-    answer({ type: 'opinion', id, opinion: await (await ready()).read(group, path) });
+    const zap = await ready();
+    if ('texts' in data) answer({ type: 'marks', id, marks: await zap.marks(data.title, data.texts) });
+    else answer({ type: 'opinion', id, opinion: await zap.read(data.group, data.path) });
   } catch {
     answer({ type: 'failed', id });
   }

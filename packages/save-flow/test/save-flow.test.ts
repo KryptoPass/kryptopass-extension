@@ -20,7 +20,7 @@ function scene() {
     log, flows,
     submit(tabId = 1, username: string | undefined = 'ana', name: Promise<string | undefined> = Promise.resolve(username)) {
       const password = new Secret('secret');
-      flows.submit({ tabId, attempt: `of ${tabId}`, ...here, username: name, password });
+      flows.submit({ tabId, fresh: false, attempt: `of ${tabId}`, ...here, username: name, password });
       return password;
     },
     /** Also lets the name arrive, which is a promise. */
@@ -42,6 +42,19 @@ test('offers once the page moves on', async () => {
   assert.deepEqual(log, [offered]);
   await pass(60_000);
   assert.deepEqual(log, [offered, 'settled 1 ana']);
+});
+
+test('a new password needs no user: KryptoPass knows whose it is', async () => {
+  const { flows, pass, log } = scene();
+  const submit = (fresh: boolean) => flows.submit({
+    tabId: 1, fresh, attempt: 'of 1', ...here, username: Promise.resolve(undefined), password: new Secret('new'),
+  });
+  for (const [fresh, expected] of [[false, []], [true, [`offer ${site}  new`]]] as const) {
+    submit(fresh);
+    flows.report(1, 'of 1', { type: 'gone', ...here });
+    await pass(400);
+    assert.deepEqual(log, expected);
+  }
 });
 
 test('a redirection does not start the wait again', async () => {
@@ -72,7 +85,7 @@ test('keeps asking the page while it waits', async () => {
   const flows = new SaveFlows({
     probe: (tabId, attempt) => seen.push(`${tabId} ${attempt}`), offer() {}, withdraw() {}, settled() {},
   }, clock);
-  flows.submit({ tabId: 1, attempt: 'a', ...here, username: Promise.resolve('ana'), password: new Secret('secret') });
+  flows.submit({ tabId: 1, fresh: false, attempt: 'a', ...here, username: Promise.resolve('ana'), password: new Secret('secret') });
   for (let turn = 0; turn < 60; turn++) clock.increment(400);
   // Its own turns must not extend the 15 seconds.
   assert.equal(seen.length, 37);

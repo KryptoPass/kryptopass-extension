@@ -20,6 +20,8 @@
     "@kryptopass/log": "workspace:*",
     "@kryptopass/page-messages": "workspace:*",
     "@kryptopass/page-parser": "workspace:*",
+    "@kryptopass/password-flow": "workspace:*",
+    "@kryptopass/password-rules": "workspace:*",
     "@kryptopass/save-flow": "workspace:*",
     "@kryptopass/session": "workspace:*",
     "@kryptopass/submission": "workspace:*",

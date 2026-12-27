@@ -1,0 +1,17 @@
+{
+  "name": "@kryptopass/password-flow",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": { "typecheck": "tsc --noEmit", "test": "node --test" },
+  "dependencies": {
+    "@kryptopass/connection": "workspace:*",
+    "@kryptopass/decision": "workspace:*",
+    "@kryptopass/fill-flow": "workspace:*",
+    "@kryptopass/heuristics": "workspace:*",
+    "@kryptopass/page-messages": "workspace:*",
+    "xstate": "^5.33.5"
+  }
+}

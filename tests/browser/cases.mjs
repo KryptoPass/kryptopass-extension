@@ -287,6 +287,22 @@ export const cases = [
     await me.wholeForm(ALIAS);
     await me.send();
   }],
+  ['acceso con la contraseña a la vista', saves(ALIAS), async (me) => {
+    await me.open('a-la-vista.html?entrar');
+    await me.type('input[name=identifier]', ALIAS);
+    await me.type('input[name=Passwd]', PASSWORD);
+    await me.press('Siguiente');
+  }],
+  // It must never be taken for the user of a first step.
+  ['solo la contraseña, a la vista', null, async (me) => {
+    await me.open('a-la-vista.html?paso');
+    await me.type('input[name=Passwd]', 'secreta-suelta');
+    await me.press('Siguiente');
+    await me.page.waitForURL('**/dentro.html');
+    await me.open('clave.html');
+    await me.password();
+    await me.press('Entrar');
+  }],
   ['registro', saves(EMAIL), async (me) => {
     await me.open('registro.html');
     await me.wholeForm(EMAIL);

@@ -4,14 +4,15 @@ export type Account = Readonly<{ origin: string; username: string; password: str
 /** What the flow needs from outside. None of them may throw. */
 export type Ports = Readonly<{
   /** Ask the page of the tab whether the password is still there. */
-  probe(tabId: number, attempt: string): void;
-  offer(account: Account): void;
+  probe(tabId: number, attempt: string, fresh: boolean): void;
+  /** `fresh`: a new password that KryptoPass gave, so the user may be empty. */
+  offer(account: Account & { tabId: number; fresh: boolean }): void;
   withdraw(): void;
   /** The question is over: the user of an earlier step is no longer needed. */
   settled(tabId: number, username: string): void;
 }>;
 export type Submitted = Readonly<{
-  tabId: number; documentId: string; origin: string; attempt: string;
+  tabId: number; documentId: string; origin: string; attempt: string; fresh: boolean;
   /** Nothing if it is not clear whose password it is. */
   username: Promise<string | undefined>;
   password: Secret;
@@ -58,10 +59,10 @@ export const saveMachine = setup({
     otherDocument: ({ context, event }) => 'origin' in event && event.documentId !== context.documentId,
   },
   actions: {
-    probe: ({ context }) => context.ports.probe(context.tabId, context.attempt),
-    offer: ({ context: { origin, name, password, ports } }) => {
+    probe: ({ context }) => context.ports.probe(context.tabId, context.attempt, context.fresh),
+    offer: ({ context: { tabId, fresh, origin, name, password, ports } }) => {
       const value = password.take();
-      if (value !== undefined) ports.offer({ origin, username: name, password: value });
+      if (value !== undefined) ports.offer({ tabId, fresh, origin, username: name, password: value });
     },
     withdraw: ({ context }) => context.ports.withdraw(),
     settle: ({ context }) => context.ports.settled(context.tabId, context.name),
@@ -98,7 +99,7 @@ export const saveMachine = setup({
         src: 'name',
         input: ({ context }) => context.username,
         onDone: [
-          { guard: ({ event }) => Boolean(event.output), target: 'offered',
+          { guard: ({ context, event }) => context.fresh || Boolean(event.output), target: 'offered',
             actions: assign({ name: ({ event }) => event.output ?? '' }) },
           { target: 'over' },
         ],

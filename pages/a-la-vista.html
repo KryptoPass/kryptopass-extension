@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Contraseña a la vista</title>
+<link rel="stylesheet" href="/style.css">
+<main>
+<h1>Contraseña</h1>
+<p>Elige una contraseña segura y no la reutilices en otras cuentas.</p>
+<section>
+  <div><input name="password" type="text" aria-label="Contraseña nueva" autocomplete="off"><button type="button" class="eye" aria-label="Ocultar contraseña">Ver</button><div id="broken" role="alert"></div></div>
+  <div><b>Seguridad de la contraseña:</b><div>Utiliza 8 caracteres como mínimo. No utilices una contraseña de otro sitio ni un término que sea demasiado obvio, como el nombre de tu mascota.</div></div>
+  <div><input name="confirmation_password" type="text" aria-label="Confirma la contraseña nueva" autocomplete="off"><button type="button" class="eye" aria-label="Ocultar contraseña">Ver</button></div>
+  <button id="next" type="button">Cambiar la contraseña</button>
+</section>
+</main>
+<script>
+// Like Google's page to change it: no form, and both fields in plain text until
+// the eye hides them. `?entrar`: a sign-in, `?paso`: only its password.
+// `?estricta`: it refuses other symbols.
+const query = location.search.slice(1);
+const fields = [...document.querySelectorAll('input')];
+if (query && query !== 'estricta') {
+  document.querySelector('h1').textContent = query === 'paso' ? 'Te damos la bienvenida' : 'Iniciar sesión';
+  document.querySelector('#next').textContent = 'Siguiente';
+  document.querySelectorAll('p, b, b + div').forEach((node) => node.remove());
+  const [first, second] = fields;
+  second.setAttribute('aria-label', 'Ingresa tu contraseña');
+  second.name = 'Passwd';
+  if (query === 'paso') first.closest('div').remove();
+  else {
+    first.name = 'identifier';
+    first.setAttribute('aria-label', 'Correo o usuario');
+    first.autocomplete = 'username';
+    first.nextElementSibling.remove();
+  }
+}
+for (const eye of document.querySelectorAll('.eye')) eye.addEventListener('click', () => {
+  const type = fields[1].type === 'text' ? 'password' : 'text';
+  for (const field of fields) if (field.name !== 'identifier') field.type = type;
+});
+// It says what it takes only while it is broken.
+if (query === 'estricta') fields[0].addEventListener('input', () => {
+  const broken = /[^a-zA-Z0-9!@#$%^&*.()]/.test(fields[0].value);
+  fields[0].setAttribute('aria-invalid', String(broken));
+  document.querySelector('#broken').textContent = broken
+    ? 'Usa solo letras (a-z y A-Z), números (0-9) y caracteres especiales como !@#$%^&*.()' : '';
+});
+document.querySelector('#next').addEventListener('click', () => { location.href = '/dentro.html'; });
+</script>
+<p><a href="/index.html">Todas las pruebas</a></p>
+</html>

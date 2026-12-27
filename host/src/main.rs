@@ -104,6 +104,33 @@ fn answer(vault: &Vault, Request { id, ask }: Request) {
         } => vault
             .resume(&ticket, &origin, &fields, shown.as_deref())
             .map(|values| Some((ticket, values))),
+        Ask::Propose {
+            origin,
+            operation,
+            page,
+            user,
+            place,
+            shown,
+        } => vault
+            .propose(
+                &origin,
+                &operation,
+                &page,
+                user,
+                place.as_ref(),
+                shown.as_deref(),
+            )
+            .map(Some),
+        Ask::Adjust {
+            ticket,
+            origin,
+            reason,
+            page,
+            user,
+            place,
+        } => vault
+            .adjust(&ticket, &origin, &reason, &page, user, place.as_ref())
+            .map(|values| Some((ticket, values))),
         Ask::Notice { reason } => vault.notice(&reason).map(|()| None),
         Ask::Cancel => vault.cancel().map(|()| None),
         Ask::Withdraw => vault.withdraw().map(|()| None),

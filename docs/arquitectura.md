@@ -1,7 +1,7 @@
 # Arquitectura
 
 El prototipo ya separa `page-messages`, `page-parser`, `operation`, `heuristics`, `session`,
-`connection`, `zap`, `decision`, `submission`, `fill-flow`, `save-flow` y `log`. El resto de los paquetes describe el objetivo.
+`connection`, `zap`, `password-rules`, `decision`, `submission`, `fill-flow`, `password-flow`, `save-flow` y `log`. El resto de los paquetes describe el objetivo.
 Primero se divide por **confianza** y después por **responsabilidad**.
 
 ## Zonas
@@ -31,13 +31,15 @@ además hacerse pasar por él.
 | `page-filler` | content | Escribir valores en los campos indicados |
 | `submission` | content | Gestos del usuario → qué ha enviado |
 | `page-messages` | las dos | Mensajes entre content script y extensión |
-| `zap` | extensión | Datos → para qué cree Zap que es el formulario |
+| `zap` | extensión | Datos → para qué cree Zap que es el formulario, y qué palabras dicen una regla de contraseña |
+| `password-rules` | extensión | Esas palabras + lo que declara el campo → reglas para el generador |
 | `decision` | extensión | Reglas + modelo → rellenar, preguntar o nada, con su motivo |
 | `heuristics` | extensión | Datos → qué es cada campo y si se rellena, con el motivo |
 | `site-support` | extensión | Excepciones por aplicación web |
 | `operation` | extensión | Operaciones con una cuenta, sus piezas y los valores que se entregan |
 | `session` | extensión | Lo que pide la página, menos lo que se entregó ya |
 | `fill-flow` | extensión | Gesto o paso nuevo → preguntar, comprobar y escribir |
+| `password-flow` | extensión | Contraseña nueva → pedirla, escribirla y corregirla si la página la rechaza |
 | `save-flow` | extensión | Acceso enviado → cuándo ofrecer guardarlo |
 | `connection` | extensión | Puerto nativo, validación de respuestas y errores |
 | `log` | extensión | Qué ha pasado y por qué, sin datos del usuario ni del sitio |
@@ -219,6 +221,28 @@ hay aviso, y la primera vez tarda unos 0,4 s más.
 
 `storage.local` conserva las 200 últimas decisiones con su motivo, la confianza y el
 tiempo. No guarda el sitio ni texto de la página. Es temporal, para el examen.
+
+## Contraseñas nuevas
+
+El mismo gesto que rellena: si la página pide una contraseña nueva (crear, cambiar o
+recuperar), `fill-flow` lo deja en manos de `password-flow`.
+
+1. `around` lee los textos que rodean el campo. Zap marca las palabras que dicen una regla y
+   `password-rules` las convierte en el texto que entiende el generador.
+2. `propose` pide una a KryptoPass, que enseña su panel. Vuelve un vale y los valores; al
+   cambiarla, también la actual. KryptoPass la guarda cifrada **antes** de entregarla.
+3. El agente la escribe y recuerda qué campos la tienen (`fresh`), en su mundo aislado.
+4. `observe` vigila la página diez minutos y avisa con `spoke` de que dice otra cosa, sin
+   decir qué. El trabajador vuelve a leer y pide `adjust` con el motivo.
+5. KryptoPass comprueba si la que hay cumple. La cambia sin preguntar una sola vez, y solo
+   si la nueva es fuerte; después abre «Ajustar».
+
+Nunca se envía el formulario por la persona. Si escribe otra a mano, se deja de vigilar.
+
+**Aceptarla no tiene un mensaje propio.** Cuando la página avanza, `save-flow` la ofrece como
+cualquier acceso, y KryptoPass reconoce la de un vale vivo: la guarda sin preguntar, aunque
+falte el usuario. Un registro que acaba en la página de entrar cuenta como aceptado; uno que
+vuelve a pedir una contraseña nueva, no.
 
 ## Guardado
 

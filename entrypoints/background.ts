@@ -1,7 +1,7 @@
 import { logger } from '@kryptopass/log';
 import { reasonOf } from '../lib/background/fault';
 import { startLog } from '../lib/background/log';
-import { begin, forget, navigating, resume } from '../lib/background/login';
+import { arrived, begin, forget, forgetNew, navigating, resume, spoke } from '../lib/background/login';
 import { HostUnavailable } from '../lib/background/host';
 import { listen } from '../lib/background/page';
 import { warm } from '../lib/background/zap';
@@ -66,7 +66,7 @@ export default defineBackground(() => {
     if (change.status === 'loading') void navigating(tabId);
     if (change.status === 'complete') {
       progress(tabId);
-      void navigating(tabId).then(() => resume(tabId)).catch(report);
+      void navigating(tabId).then(() => resume(tabId)).then(() => arrived(tabId)).catch(report);
     }
   });
   browser.tabs.onRemoved.addListener((tabId) => {
@@ -75,6 +75,7 @@ export default defineBackground(() => {
     scheduled.delete(tabId);
     // Session storage can already be unavailable during browser shutdown.
     void forget(tabId).catch(() => {});
+    void forgetNew(tabId).catch(() => {});
   });
   listen((address, origin, step) => {
     const { tabId } = address;
@@ -82,5 +83,5 @@ export default defineBackground(() => {
     scheduled.set(tabId, setTimeout(() => {
       void resume(tabId, { ...address, origin, step }).catch(report).finally(() => scheduled.delete(tabId));
     }, 100));
-  }, saving);
+  }, (tabId, ours) => void spoke(tabId, ours).catch(report), saving);
 });

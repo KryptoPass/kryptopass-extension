@@ -39,11 +39,60 @@ pub enum Ask {
         fields: Vec<String>,
         shown: Option<String>,
     },
+    /// A password for a new account, or to replace one.
+    Propose {
+        origin: String,
+        operation: String,
+        page: PageRules,
+        user: Option<Wanted>,
+        place: Option<Place>,
+        shown: Option<String>,
+    },
+    /// Another one for what the page asks now, if the last does not do.
+    Adjust {
+        ticket: String,
+        origin: String,
+        reason: String,
+        page: PageRules,
+        user: Option<Wanted>,
+        place: Option<Place>,
+    },
     Notice {
         reason: String,
     },
     Cancel,
     Withdraw,
+}
+
+/// What the page's empty field for the user takes.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Wanted {
+    Email,
+    Name,
+}
+
+impl Wanted {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Email => "email",
+            Self::Name => "name",
+        }
+    }
+}
+
+/// What the page asks of a password. KryptoPass checks both.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PageRules {
+    pub rules: String,
+    pub excluded: String,
+}
+
+impl PageRules {
+    fn valid(&self) -> bool {
+        self.rules.len() <= 4096 && self.excluded.len() <= 1024
+    }
 }
 
 /// A login typed in a page. Read on its own, straight into buffers that are
@@ -74,7 +123,8 @@ impl Offer {
     pub fn valid(&self) -> bool {
         self.id != 0
             && (1..=512).contains(&self.origin.len())
-            && (1..=1024).contains(&self.username.len())
+            // Empty only for a password that KryptoPass gave, which it recognizes.
+            && self.username.len() <= 1024
             && (1..=16 * 1024).contains(&self.password.len())
     }
 }
@@ -101,6 +151,34 @@ impl Request {
             Ask::Cancel | Ask::Withdraw => return true,
             Ask::Notice { reason } => {
                 return matches!(reason.as_str(), "noFields" | "filledFields" | "blockedPage");
+            }
+            Ask::Propose {
+                origin,
+                operation,
+                page,
+                user: _,
+                place: _,
+                shown,
+            } => {
+                return matches!(operation.as_str(), "create" | "change" | "reset")
+                    && page.valid()
+                    && (1..=512).contains(&origin.len())
+                    && shown
+                        .as_ref()
+                        .is_none_or(|user| (1..=1024).contains(&user.len()));
+            }
+            Ask::Adjust {
+                ticket,
+                origin,
+                reason,
+                page,
+                user: _,
+                place: _,
+            } => {
+                return matches!(reason.as_str(), "rules" | "refused" | "emptied" | "gesture")
+                    && page.valid()
+                    && (1..=256).contains(&ticket.len())
+                    && (1..=512).contains(&origin.len());
             }
             Ask::Start {
                 origin,

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Registro que rechaza</title>
+<link rel="stylesheet" href="style.css">
+<h1>Crear cuenta</h1>
+<form>
+  <div><label>Correo<input name="email" type="email" autocomplete="username" autofocus></label><p id="correo"></p></div>
+  <div><label>Contraseña<input name="p1" type="password" autocomplete="new-password" aria-describedby="error"></label><p id="error" role="alert"></p></div>
+  <label>Repítela<input name="p2" type="password" autocomplete="new-password"></label>
+  <button>Crear cuenta</button>
+</form>
+<p>Admite como mucho 16 caracteres, pero solo lo dice cuando falla: <a href="?">al enviar</a>,
+  <a href="?vivo">al escribir</a>, <a href="?vacia">y vacía los campos</a>, <a href="?servidor">en otra carga</a>,
+  <a href="?mudo">sin decir por qué</a> o <a href="?ocupado">por el correo</a>.</p>
+<p><a href="index.html">Todas las pruebas</a></p>
+<script>
+  // Nothing is sent anywhere.
+  const mode = location.search.slice(1);
+  const [form] = document.forms;
+  const { p1, p2 } = form;
+  const refuse = (text) => {
+    document.querySelector('#error').textContent = text;
+    p1.setAttribute('aria-invalid', String(Boolean(text)));
+  };
+  const check = () => {
+    const long = p1.value.length > 16;
+    refuse(long ? mode === 'mudo' ? 'Contraseña no válida' : 'La contraseña no puede tener más de 16 caracteres' : '');
+    return !long;
+  };
+  if (mode === 'servidor-error') refuse('La contraseña no puede tener más de 16 caracteres');
+  if (mode === 'vivo') p1.addEventListener('input', check);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (mode === 'ocupado' && !form.dataset.taken) {
+      form.dataset.taken = 'yes';
+      document.querySelector('#correo').textContent = 'Ese correo ya está en uso';
+      return form.email.setAttribute('aria-invalid', 'true');
+    }
+    if (mode === 'servidor' && p1.value.length > 16) return location.assign('?servidor-error');
+    if (check() || mode === 'ocupado') return location.assign('dentro.html');
+    if (mode === 'vacia') p1.value = p2.value = '';
+  });
+</script>
+</html>

@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { readSaveMessage, type SaveMessage } from '@kryptopass/page-messages';
 import { Attempt, Edits, Gestures, readSending, watchReturn } from '@kryptopass/submission';
+import { isFresh, markFresh } from './fresh';
 
 /** How long the same form can be sent again without being another attempt. */
 const ATTEMPT_MS = 15_000;
@@ -18,28 +19,32 @@ export function listenForSubmissions(): void {
   window.addEventListener('input', (event) => {
     const field = event.composedPath()[0];
     if (!(field instanceof HTMLInputElement)) return;
-    if (attempt && event.isTrusted && attempt.corrects(field)) {
+    // What the user types is theirs, also where KryptoPass wrote.
+    if (event.isTrusted) markFresh(field, false);
+    // KryptoPass writes another when the page refuses the last one.
+    const own = event.isTrusted || isFresh(field);
+    if (attempt && own && attempt.corrects(field)) {
       void send({ v: 1, type: 'returned', attempt: attempt.id });
       attempt = undefined;
     }
-    edits.note(field, event.isTrusted);
+    edits.note(field, own);
   }, true);
 
   function submit(event: Event) {
     const gesture = edits.any && gestures.read(event);
-    const sending = gesture && readSending(gesture, edits);
+    const sending = gesture && readSending(gesture, edits, isFresh);
     if (!sending) return;
     if (sending.kind === 'user') {
       const message = readSaveMessage({ v: 1, type: 'named', username: sending.username });
       if (message) void send(message);
       return;
     }
-    const { password, user, username, sure } = sending;
+    const { password, user, username, sure, fresh } = sending;
     // Enter, click and submit can all belong to the same action.
     if (attempt?.sent(password)) return;
     const next = new Attempt(password, user);
     const message = readSaveMessage({
-      v: 1, type: 'submitted', attempt: next.id, username, sure, password: password.value,
+      v: 1, type: 'submitted', attempt: next.id, username, sure, password: password.value, fresh,
     });
     if (!message) return;
     attempt = next;
@@ -65,7 +70,7 @@ export function listenForSubmissions(): void {
     void send({ v: 1, type: own ? 'gone' : 'arrived', attempt: id }).then((until) => {
       if (typeof until !== 'number' || until <= Date.now()) return;
       stopWatching?.();
-      stopWatching = watchReturn(until, () => void send({ v: 1, type: 'returned', attempt: id }));
+      stopWatching = watchReturn(until, raw.fresh === true, () => void send({ v: 1, type: 'returned', attempt: id }));
     });
   });
 }

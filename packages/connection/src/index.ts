@@ -1,5 +1,5 @@
 import { decode, messageId, type Expected, type Reply, type Request } from './contract';
-export type { Field, Place, Reply, Request, Values } from './contract';
+export type { Field, NewValues, Operation, PageRules, Wanted, Place, Reply, Request, Values } from './contract';
 
 export const HOST = 'org.kryptopass.fill';
 export interface Port {
@@ -56,8 +56,10 @@ export class Connection {
     } while (this.pending.has(this.next));
     const id = this.next;
     return new Promise((resolve) => {
-      // Unlocking and choosing precede issuance of the two-minute ticket.
-      const cancelTimer = this.timer(request.type === 'start' ? 300_000 : 30_000, () => finish(unavailable));
+      // Unlocking and choosing precede issuance of the ticket. KryptoPass gives
+      // up before this does.
+      const patience = { start: 300_000, propose: 480_000, adjust: 480_000 } as Partial<Record<Request['type'], number>>;
+      const cancelTimer = this.timer(patience[request.type] ?? 30_000, () => finish(unavailable));
       const abort = () => finish({ type: 'error', error: 'cancelled' });
       const finish = (result: Reply) => {
         this.pending.delete(id);

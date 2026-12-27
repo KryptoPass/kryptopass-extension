@@ -33,7 +33,7 @@ const table = {
   'sin-formulario.html': [ALIAS, ''], 'un-formulario.html': [ALIAS, ''], 'componente.html': [ALIAS], 'acceso.html': [ALIAS],
   'react/user?modo=desmonta': [ALIAS], 'react/user?modo=reutiliza': [ALIAS],
   'codigo.html': [CODE], 'casillas.html': [...CODE],
-  'recuperar.html': [ALIAS], 'cambiar.html': null, 'boletin.html': null, 'marco.html': null,
+  'recuperar.html': [ALIAS], 'boletin.html': null, 'marco.html': null,
 };
 const once = Object.entries(table).map(([path, expected]) => [`gesto en ${path}`,
   expected ? { page: expected, again: expected, asked: ['start', 'start'] } : { page: true, again: true, asked: ['notice', 'notice'] },
@@ -187,6 +187,16 @@ export const fills = [
     await gesture(me);
     return { page: (await holds(me, [ALIAS, PASSWORD])).slice(0, 2), asked: await asked() };
   }],
+  ['rellenar un acceso con la contraseña a la vista', [ALIAS, PASSWORD], async (me, { gesture }) => {
+    await me.open('a-la-vista.html?entrar');
+    await gesture(me);
+    return holds(me, [ALIAS, PASSWORD]);
+  }],
+  ['rellenar solo la contraseña, a la vista', [PASSWORD], async (me, { gesture }) => {
+    await me.open('a-la-vista.html?paso');
+    await gesture(me);
+    return holds(me, [PASSWORD]);
+  }],
   ['rellenar dos páginas y el código', { pages: [[ALIAS], [PASSWORD], [CODE]], asked: ['start', 'continue', 'continue'] },
     async (me, { gesture, asked }) => {
       await me.open('paginas.html');
@@ -251,9 +261,11 @@ export const fills = [
     await wait(500);
     return { page: await values(me), asked: await asked() };
   }],
-  ['un registro no se rellena', { asked: ['notice'], empty: true }, async (me, { gesture, asked }) => {
+  ['un registro nunca recibe la contraseña guardada', { asked: ['propose'], saved: false }, async (me, { gesture, asked }) => {
     await me.open('registro.html');
     await gesture(me);
-    return { asked: await asked(1), empty: (await values(me)).every((value) => value === '' || value === 'on') };
+    const all = await asked(1);
+    await wait(500);
+    return { asked: all, saved: (await values(me)).includes(PASSWORD) };
   }],
 ];

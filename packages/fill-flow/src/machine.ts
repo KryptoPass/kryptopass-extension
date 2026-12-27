@@ -34,6 +34,8 @@ type Context = Input & {
   checked?: steps.Checked;
   written?: steps.Written;
   notice?: Notice;
+  /** It is for a new password, not for this flow. */
+  isNew?: boolean;
   error?: unknown;
 };
 type Step = { input: Context };
@@ -58,7 +60,7 @@ export const fillMachine = setup({
     context: {} as Context,
     input: {} as Input,
     events: {} as { type: 'interrupted' },
-    output: {} as { error?: unknown },
+    output: {} as { error?: unknown; isNew?: boolean },
   },
   actors: {
     find: fromPromise(({ input }: Step) => input.ports.find(input.tabId)),
@@ -203,6 +205,8 @@ export const fillMachine = setup({
     decided: {
       always: [
         { guard: 'interrupted', target: 'stopping' },
+        { guard: ({ context: { gesture, ports, page, judgement } }) => gesture && ports.isNew(page!, judgement!),
+          target: 'stopping', actions: assign({ isNew: true }) },
         { guard: ({ context }) => context.plan!.type === 'wait', target: 'waiting' },
         { guard: ({ context }) => context.plan!.type === 'request', target: 'preparing' },
         { guard: ({ context }) => context.plan!.type === 'stop', target: 'stopping' },
@@ -324,5 +328,5 @@ export const fillMachine = setup({
     over: { type: 'final', entry: 'wipe' },
   },
   // Whoever interrupted it does not care how it ended.
-  output: ({ context }) => context.interrupted ? {} : { error: context.error },
+  output: ({ context }) => context.interrupted ? {} : { error: context.error, isNew: context.isNew },
 });

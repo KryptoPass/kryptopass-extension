@@ -7,7 +7,8 @@ export class Edits {
   note(field: HTMLInputElement, trusted: boolean): void {
     // A user filled by KryptoPass also counts: the password may be typed.
     if (['text', 'email', 'tel'].includes(field.type)) this.text = new WeakRef(field);
-    if (field.type !== 'password') return;
+    // A password may be in plain text. Reading the form tells which one it is.
+    if (field.type !== 'password' && field.type !== 'text') return;
     // A fill emits untrusted input events and clears any earlier edit, even
     // after its deadline.
     if (trusted) {

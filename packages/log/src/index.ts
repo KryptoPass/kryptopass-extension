@@ -5,7 +5,7 @@ export { line, recent, type Entry, type Store } from './recent.ts';
 
 const ROOT = 'kryptopass';
 /** Who notes it. */
-export type Part = 'fill' | 'save' | 'zap' | 'host' | 'page';
+export type Part = 'fill' | 'save' | 'zap' | 'rules' | 'password' | 'host' | 'page';
 
 type Note = <const W extends string, const F extends Fields>(what: Name<W>, fields?: F & Safe<F>) => void;
 export type Log = Readonly<Record<'debug' | 'info' | 'warn' | 'error', Note>>;

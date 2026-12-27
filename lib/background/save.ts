@@ -6,7 +6,7 @@ import { SaveFlows, Secret } from '@kryptopass/save-flow';
 import { reasonOf } from './fault';
 import { ask } from './host';
 import { drop, recall, remember, settle } from './identity';
-import { forget } from './login';
+import { forget, forgetNew } from './login';
 import type { Address } from './page';
 
 const log = logger('save');
@@ -24,12 +24,14 @@ function deliver(request: Request): void {
 const flows = new SaveFlows({
   // Target the current top frame. Its reply comes through runtime.onMessage
   // so that the browser, not the page, identifies the new document and site.
-  probe(tabId, attempt) {
-    void browser.tabs.sendMessage(tabId, { v: 1, type: 'progress', attempt }, { frameId: 0 }).catch(() => {});
+  probe(tabId, attempt, fresh) {
+    void browser.tabs.sendMessage(tabId, { v: 1, type: 'progress', attempt, fresh }, { frameId: 0 }).catch(() => {});
   },
-  offer(account) {
-    log.info('offered');
+  offer({ tabId, fresh, ...account }) {
+    log.info('offered', { fresh });
     deliver({ type: 'offer', ...account });
+    // KryptoPass takes it from here.
+    if (fresh) void forgetNew(tabId).catch(() => {});
   },
   withdraw() {
     log.info('withdrawn');
@@ -56,12 +58,12 @@ export function saving({ tabId, documentId }: Address, origin: string, message: 
       void remember(tabId, origin, message.username).catch(() => {});
       return;
     case 'submitted': {
-      const { attempt, username, sure, password } = message;
+      const { attempt, username, sure, password, fresh } = message;
       log.info('submitted', { tab: tabId, user: !username ? 'none' : sure ? 'field' : 'page' });
       // A different, manually typed login cannot inherit an earlier OTP ticket.
       void forget(tabId).catch(() => {});
       flows.submit({
-        tabId, documentId, origin, attempt, password: new Secret(password),
+        tabId, documentId, origin, attempt, fresh, password: new Secret(password),
         // Read it now: the tab may be closed before the question.
         username: sure && username ? Promise.resolve(username)
           : recall(tabId, origin).then((sent) => settle(sent, username)),

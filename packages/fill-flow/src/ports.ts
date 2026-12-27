@@ -44,6 +44,8 @@ export type Ports = Readonly<{
   /** Whether the user already chose an account for this doubtful form. */
   answered(origin: string, form: string): Promise<boolean>;
   remember(origin: string, form: string): Promise<void>;
+  /** The page asks for a new password: another flow takes the gesture. */
+  isNew(page: Page, judgement: Judgement): boolean;
   now(): number;
   tell(tabId: number, told: Told): void;
 }>;

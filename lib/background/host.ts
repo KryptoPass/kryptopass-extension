@@ -23,7 +23,8 @@ const connection = new Connection(() => {
 
 export class HostUnavailable extends Fault {}
 
-export async function ask(request: Request, signal: AbortSignal) {
+/** Throws only if KryptoPass could not answer. */
+export async function reply(request: Request, signal: AbortSignal) {
   const started = performance.now();
   log.debug('asked', { request: request.type });
   const result = await connection.request(request, signal);
@@ -36,6 +37,11 @@ export async function ask(request: Request, signal: AbortSignal) {
   if (result.error === 'unavailable') throw new HostUnavailable(lost ?? 'hostUnavailable');
   if (result.error === 'denied') throw new Fault('hostRefused');
   if (result.error === 'invalid') throw new Fault('hostInvalid');
+  return result;
+}
+
+export async function ask(request: Request, signal: AbortSignal) {
+  const result = await reply(request, signal);
   // Cancellation and expiry are final. KryptoPass already reports noAccounts.
-  return undefined;
+  return result.type === 'error' ? undefined : result;
 }

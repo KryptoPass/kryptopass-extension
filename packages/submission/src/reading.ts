@@ -10,14 +10,21 @@ export type Sending =
   | Readonly<{
       kind: 'account'; password: HTMLInputElement; user: HTMLInputElement | null;
       username: string | null; sure: boolean;
+      /** A new password that KryptoPass gave. */
+      fresh: boolean;
     }>;
 
-const same = (nodes: readonly HTMLInputElement[]) => nodes.every((node) => node.value === nodes[0]!.value);
+const same = (nodes: readonly HTMLInputElement[]) => nodes.every((node) => node.value === nodes[0]?.value);
 
 /** What a gesture sends. Synchronous: the site may replace the form at once. */
-export function readSending({ target, button, key }: Gesture, edits: Edits): Sending | undefined {
+export function readSending({ target, button, key }: Gesture, edits: Edits,
+  isFresh: (field: HTMLInputElement) => boolean): Sending | undefined {
   const block = submittedGroup(target, button);
   if (!block || (key && !block.group.fields.some(({ ref }) => block.node(ref) === target))) return;
+  // Known for certain: neither the form nor its texts have to say so. A form that
+  // changes a password also has the current one, which is not for saving.
+  const fresh = block.group.fields.map(({ ref }) => block.node(ref)).filter((node) => node.value && isFresh(node));
+  if (fresh.length) return given(block, fresh);
   const step = usernameStep(block.group, block.pressed);
   if (step !== undefined) {
     const field = block.node(step);
@@ -33,9 +40,19 @@ export function readSending({ target, button, key }: Gesture, edits: Edits): Sen
   if (!password || !same(secrets) || !secrets.every((node) => edits.typedSecret(node) && node.validity.valid)) return;
   if (user) {
     if (!user.validity.valid || !same(users)) return;
-    return { kind: 'account', password, user, username: user.value, sure: true };
+    return { kind: 'account', password, user, username: user.value, sure: true, fresh: false };
   }
   const shown = block.shown(secrets);
   if (shown === false) return;
-  return { kind: 'account', password, user, username: shown?.name ?? null, sure: shown?.sure ?? false };
+  return { kind: 'account', password, user, username: shown?.name ?? null, sure: shown?.sure ?? false, fresh: false };
+}
+
+function given(block: NonNullable<ReturnType<typeof submittedGroup>>, secrets: HTMLInputElement[]): Sending | undefined {
+  const [password] = secrets;
+  if (!password || !same(secrets) || !secrets.every((node) => node.validity.valid)) return;
+  const users = accountFields(block.group, block.action)?.usernames.map(block.node) ?? [];
+  const [user = null] = same(users) ? users : [];
+  if (user) return { kind: 'account', password, user, username: user.value, sure: true, fresh: true };
+  const shown = block.shown(secrets);
+  return { kind: 'account', password, user, username: shown ? shown.name : null, sure: shown ? shown.sure : false, fresh: true };
 }

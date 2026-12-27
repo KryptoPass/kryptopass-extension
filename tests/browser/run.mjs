@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright-core';
 import { cases as saves, EMAIL, idle, PASSWORD, Person, sleep } from './cases.mjs';
 import { fills } from './fills.mjs';
+import { passwords } from './passwords.mjs';
 import { serve } from './server.mjs';
 
 const built = process.env.KRYPTOPASS_TEST_EXTENSION ?? join(import.meta.dirname, '../../.output/chrome-mv3');
@@ -88,13 +89,15 @@ async function attempt(act, sites) {
     const world = { context, extension, person: async () => new Person(await context.newPage(), sites),
       gesture: (person) => gesture(context, person), asked: (least) => told(log, least),
       flows: () => flows(context),
+      requests: async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line)),
+      standing: async () => standing(await readFile(log, 'utf8')),
       noted: async (name) => (await notes(context)).filter(({ what }) => what === name).length,
       gestures: async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean)
         .map((line) => JSON.parse(line).gesture).filter(Boolean), hold: () => writeFile(join(profile, 'hold'), ''),
       release: () => rm(join(profile, 'hold')), sleep: () => sleep(world) };
     const seen = await act(new Person(context.pages()[0], sites), world);
     if (seen !== undefined) {
-      await checkLog(context, [EMAIL, PASSWORD, 'localhost', 'http']);
+      await checkLog(context, [EMAIL, PASSWORD, 'inventada', 'localhost', 'http']);
       return seen;
     }
     await idle(context);
@@ -121,7 +124,7 @@ const manifest = JSON.parse(await readFile(join(copy, 'manifest.json'), 'utf8'))
 manifest.host_permissions = [...(manifest.host_permissions ?? []), 'http://localhost/*', 'http://*.localhost/*'];
 await writeFile(join(copy, 'manifest.json'), JSON.stringify(manifest));
 const sites = await serve();
-const queue = [...fills, ...saves].filter(([name]) => name.includes(process.argv[2] ?? ''));
+const queue = [...fills, ...passwords, ...saves].filter(([name]) => name.includes(process.argv[2] ?? ''));
 const total = queue.length;
 let failed = 0;
 async function work() {

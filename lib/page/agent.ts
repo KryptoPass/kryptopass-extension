@@ -1,7 +1,8 @@
 import { browser } from 'wxt/browser';
 import { readCommand, type PageMessage, type PageReply } from '@kryptopass/page-messages';
-import { PageParser } from '@kryptopass/page-parser';
+import { aroundOf, PageParser } from '@kryptopass/page-parser';
 import { fill, written } from './filler';
+import { Speech } from './speech';
 
 const size = (text: string) => new TextEncoder().encode(text).length;
 const SETTLE_MS = 150;
@@ -9,6 +10,8 @@ const SETTLE_MS = 150;
 export class Agent {
   private readonly parser = new PageParser(document, written);
   private readonly observer = new MutationObserver(() => this.schedule());
+  private readonly speech = new Speech((message) =>
+    void browser.runtime.sendMessage(message).catch(() => this.speech.stop()));
   private timer?: number;
   private expiry?: number;
   private discovery?: number;
@@ -45,13 +48,25 @@ export class Agent {
           respond({ v: 1, type: 'prepared', capture, ready, area, shown } satisfies PageReply);
           return;
         }
+        case 'around': {
+          const { capture, refs } = command;
+          respond({ v: 1, type: 'around', capture, around: this.parser.around(capture, refs) } satisfies PageReply);
+          return;
+        }
+        case 'observe': {
+          const { capture, refs, until } = command;
+          const nodes = this.parser.nodes(capture, refs);
+          this.speech.start(nodes, aroundOf, until);
+          respond(nodes.length > 0);
+          return;
+        }
         case 'fill': {
-          const { capture, writes, until } = command;
+          const { capture, writes, until, fresh } = command;
           const plan = this.prepared;
           this.prepared = undefined;
           const matches = plan?.capture === capture && writes.length === plan.refs.length
             && writes.every(({ ref }, i) => ref === plan.refs[i]);
-          const refs = matches ? fill(this.parser, capture, writes, until) : [];
+          const refs = matches ? fill(this.parser, capture, writes, until, fresh) : [];
           respond({ v: 1, type: 'filled', capture, refs } satisfies PageReply);
         }
       }

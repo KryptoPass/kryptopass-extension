@@ -1,5 +1,6 @@
 import type { Write } from '@kryptopass/page-messages';
 import type { PageParser } from '@kryptopass/page-parser';
+import { markFresh } from './fresh';
 
 const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
 
@@ -35,13 +36,15 @@ function remember(input: HTMLInputElement, group: number, value: string, until: 
 }
 
 /** Events from each write can replace the remaining inputs. Never submit. */
-export function fill(parser: PageParser, capture: number, writes: readonly Write[], until: number): number[] {
+export function fill(parser: PageParser, capture: number, writes: readonly Write[], until: number,
+  fresh: readonly number[]): number[] {
   const refs: number[] = [];
   const split = writes.length > 3;
   let last: HTMLInputElement | undefined;
   for (const { ref, value } of writes) {
     const input = parser.resolve(capture, ref, refs.length > 0);
     if (!input || !setValue || Date.now() >= until) break;
+    markFresh(input, fresh.includes(ref));
     setValue.call(input, value);
     if (input.value !== value) break;
     input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));

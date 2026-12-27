@@ -65,6 +65,7 @@ function scene(overrides: Partial<Ports> = {}) {
     answered: async (site, form) => answers.has(site + form),
     remember: async (site, form) => { answers.add(site + form); },
     now: () => clock.now,
+    isNew: () => false,
     tell: () => {},
     ...overrides,
   } as { -readonly [K in keyof Ports]: Ports[K] };
@@ -88,7 +89,7 @@ test('fills a sign-in, remembers it before writing and keeps watching', async ()
 test('goes on in the next page with what is missing', async () => {
   const { flows, log, page, reply, sessions } = scene();
   page.fields = [user];
-  let end = flows.begin(1);
+  let end: Promise<unknown> = flows.begin(1);
   await reply(values({ username: 'ana' }));
   await end;
   Object.assign(page, { documentId: 'second', fields: [password] });

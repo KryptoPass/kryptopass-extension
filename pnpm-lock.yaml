@@ -33,6 +33,12 @@ importers:
       '@kryptopass/page-parser':
         specifier: workspace:*
         version: link:packages/page-parser
+      '@kryptopass/password-flow':
+        specifier: workspace:*
+        version: link:packages/password-flow
+      '@kryptopass/password-rules':
+        specifier: workspace:*
+        version: link:packages/password-rules
       '@kryptopass/save-flow':
         specifier: workspace:*
         version: link:packages/save-flow
@@ -128,9 +134,35 @@ importers:
 
   packages/page-parser:
     dependencies:
+      '@kryptopass/heuristics':
+        specifier: workspace:*
+        version: link:../heuristics
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:../page-messages
+
+  packages/password-flow:
+    dependencies:
+      '@kryptopass/connection':
+        specifier: workspace:*
+        version: link:../connection
+      '@kryptopass/decision':
+        specifier: workspace:*
+        version: link:../decision
+      '@kryptopass/fill-flow':
+        specifier: workspace:*
+        version: link:../fill-flow
+      '@kryptopass/heuristics':
+        specifier: workspace:*
+        version: link:../heuristics
+      '@kryptopass/page-messages':
+        specifier: workspace:*
+        version: link:../page-messages
+      xstate:
+        specifier: ^5.33.5
+        version: 5.33.5
+
+  packages/password-rules: {}
 
   packages/save-flow:
     dependencies:
@@ -170,6 +202,9 @@ importers:
       '@kryptopass/page-messages':
         specifier: workspace:*
         version: link:../page-messages
+      '@kryptopass/password-rules':
+        specifier: workspace:*
+        version: link:../password-rules
       onnxruntime-web:
         specifier: 1.31.1
         version: 1.31.1

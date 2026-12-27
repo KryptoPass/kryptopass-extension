@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Crear cuenta</title>
+<link rel="stylesheet" href="style.css">
+<script src="next.js"></script>
+<h1>Crear cuenta</h1>
+<form method="dialog" data-next="codigo.html">
+  <div><label>Usuario<input name="user" autocomplete="username" autofocus></label><p>Entre 3 y 15 letras minúsculas</p></div>
+  <div><label>Contraseña<input name="p1" type="password" autocomplete="new-password" maxlength="24"></label>
+    <p>La contraseña debe tener:</p>
+    <ul><li>Entre 10 y 20 caracteres</li><li>Al menos una mayúscula y un número</li><li>Un símbolo: ! @ # $ %</li><li>Sin espacios</li></ul></div>
+  <div><label>Repítela<input name="p2" type="password" autocomplete="new-password" maxlength="24"></label></div>
+  <button>Crear cuenta</button>
+</form>
+<p><a href="index.html">Todas las pruebas</a></p>
+</html>

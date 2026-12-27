@@ -14,3 +14,6 @@ comprueba cada dos segundos si se ha abierto alguna sin una mutación visible.
 El recorrido y el tamaño de las descripciones tienen límites. `incomplete`
 indica que puede faltar un grupo; `truncated` afecta solo al grupo marcado.
 El paquete no conoce cuentas ni decide qué se debe rellenar.
+
+Una contraseña a la vista se describe con `type: "password"`: cuenta lo que pide el
+campo, no cómo se dibuja en ese momento. Lo decide `asksPassword`, de `heuristics`.

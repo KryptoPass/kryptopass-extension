@@ -15,6 +15,7 @@
   "dependencies": {
     "@kryptopass/decision": "workspace:*",
     "@kryptopass/page-messages": "workspace:*",
+    "@kryptopass/password-rules": "workspace:*",
     "onnxruntime-web": "1.31.1"
   }
 }

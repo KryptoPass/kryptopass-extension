@@ -95,6 +95,9 @@ export function view(): void {
       `Modelo: ${form.opinion.purposes.slice(0, 3).map(({ is, confidence }) => `${purposes[is]} ${percent(confidence)}`).join(' · ')}`,
       `Reglas: ${rules[form.verdict.kind]} · ${form.verdict.intent} · ${form.verdict.reasons.join(', ')}`,
       '', 'Lo que lee el modelo:', ...form.text,
+      ...form.password ? ['', `Contraseña nueva: ${form.password.rules.text || 'sin reglas'} · acentos: ${form.password.rules.accents} · ${percent(form.password.rules.confidence)}`,
+        ...form.password.around.texts.map(({ text, other }, at) => `${other ? '(otro campo) ' : ''}${text}${form.password!.marks
+          .filter((mark) => mark.text === at).map(({ kind, quote, confidence }) => ` [${kind} «${quote}» ${percent(confidence)}]`).join('')}`)] : [],
       '', 'Campos:', ...form.opinion.fields.map(({ is, confidence }, i) => `${i + 1}. ${roles[is]} ${percent(confidence)}`),
     ].join('\n');
     const copy = element('button', '', 'Copiar');
@@ -178,7 +181,12 @@ export function view(): void {
     }
     last = now;
     capture = snapshot.capture;
-    port.postMessage({ path: location.pathname, snapshot });
+    // Which passwords are new is for the model to say.
+    const around = snapshot.input.groups.flatMap(({ id, fields }) => {
+      const near = parser.around(capture, fields.filter(({ type, visible }) => type === 'password' && visible).map(({ ref }) => ref));
+      return near ? [[id, near] as const] : [];
+    });
+    port.postMessage({ path: location.pathname, snapshot, around });
   }
 
   all.onclick = () => {

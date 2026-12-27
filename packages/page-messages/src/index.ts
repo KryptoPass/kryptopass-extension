@@ -1,6 +1,6 @@
 export const limits = {
   groups: 32, fields: 128, actions: 16, tokens: 8, text: 96, bytes: 64 * 1024,
-  codeCells: 8,
+  codeCells: 8, around: 24, aroundText: 300, title: 80, passwordRules: 512,
 } as const;
 
 const types = ['text', 'email', 'password', 'tel', 'number', 'search'] as const;
@@ -42,7 +42,9 @@ export type Snapshot = Readonly<{
   step: number;
   input: HeuristicsInput;
 }>;
-export type PageMessage = Snapshot | Readonly<{ v: 1; type: 'changed'; step: number }>;
+export type PageMessage = Snapshot | Readonly<{ v: 1; type: 'changed'; step: number }>
+  /** It says something else about a new password. Not `ours`: the user typed another. */
+  | Readonly<{ v: 1; type: 'spoke'; ours: boolean }>;
 /** Box around the fields, in CSS pixels of the viewport: left, top, width,
  * height. Only a hint of where to show the choice. */
 export type Area = readonly [number, number, number, number];
@@ -50,15 +52,31 @@ export type Area = readonly [number, number, number, number];
 export type Who = number | 'page' | null;
 /** null: nobody shown; false: conflicting identities, never use a default. */
 export type Shown = string | null | false;
+/** What a page says about a new password: the texts around it, and what its
+ * field declares. `other`: the text belongs to another field. */
+export type Around = Readonly<{
+  title: string;
+  texts: readonly Readonly<{ text: string; other: boolean }>[];
+  minLength: number | null;
+  maxLength: number | null;
+  passwordRules: string;
+  /** The page or the browser marks the password as wrong. */
+  invalid: boolean;
+}>;
 export type Write = Readonly<{ ref: number; value: string }>;
 export type PageReply =
   | Readonly<{ v: 1; type: 'prepared'; capture: number; ready: boolean; area: Area | null; shown: Shown }>
+  | Readonly<{ v: 1; type: 'around'; capture: number; around: Around | null }>
   | Readonly<{ v: 1; type: 'filled'; capture: number; refs: readonly number[] }>;
 export type Command =
   | Readonly<{ v: 1; type: 'scan'; manual: boolean }>
   | Readonly<{ v: 1; type: 'watch'; until: number }>
   | Readonly<{ v: 1; type: 'prepare'; capture: number; refs: readonly number[]; who: Who }>
-  | Readonly<{ v: 1; type: 'fill'; capture: number; until: number; writes: readonly Write[] }>;
+  | Readonly<{ v: 1; type: 'around'; capture: number; refs: readonly number[] }>
+  /** Say when what is around these fields changes. */
+  | Readonly<{ v: 1; type: 'observe'; capture: number; refs: readonly number[]; until: number }>
+  /** `fresh`: those of a new password, which is for saving. */
+  | Readonly<{ v: 1; type: 'fill'; capture: number; until: number; writes: readonly Write[]; fresh: readonly number[] }>;
 
 type Size = (json: string) => number;
 type Result<T> = { ok: true; message: T } | { ok: false; error: 'invalid' | 'tooLarge' };
@@ -118,7 +136,11 @@ function validInput(x: unknown): x is HeuristicsInput {
 }
 
 export function readPageMessage(x: unknown, size: Size): Result<PageMessage> {
-  if (!record(x) || x.v !== 1 || !integer(x.step)) return invalid;
+  if (!record(x) || x.v !== 1) return invalid;
+  if (x.type === 'spoke' && keys(x, ['v', 'type', 'ours']) && typeof x.ours === 'boolean') {
+    return { ok: true, message: { v: 1, type: 'spoke', ours: x.ours } };
+  }
+  if (!integer(x.step)) return invalid;
   if (x.type === 'changed' && keys(x, ['v', 'type', 'step'])) {
     return { ok: true, message: { v: 1, type: 'changed', step: x.step } };
   }
@@ -146,7 +168,8 @@ export type Submission = Readonly<{ username: string; password: string }>;
  * user from a field from an address that is just a text of the page. */
 export type SaveMessage =
   | { v: 1; type: 'named'; username: string }
-  | { v: 1; type: 'submitted'; attempt: string; username: string | null; sure: boolean; password: string }
+  /** `fresh`: the password is a new one that KryptoPass gave. */
+  | { v: 1; type: 'submitted'; attempt: string; username: string | null; sure: boolean; password: string; fresh: boolean }
   | { v: 1; type: 'arrived' | 'gone' | 'returned'; attempt: string };
 
 export function readSaveMessage(x: unknown): SaveMessage | undefined {
@@ -157,14 +180,28 @@ export function readSaveMessage(x: unknown): SaveMessage | undefined {
   }
   if (typeof x.attempt !== 'string' || !/^[a-f0-9-]{36}$/.test(x.attempt)) return;
   const { attempt } = x;
-  if (x.type === 'submitted' && keys(x, ['v', 'type', 'attempt', 'username', 'sure', 'password'])
+  if (x.type === 'submitted' && keys(x, ['v', 'type', 'attempt', 'username', 'sure', 'password', 'fresh'])
+    && typeof x.fresh === 'boolean'
     && typeof x.sure === 'boolean' && ((x.username === null && !x.sure) || (isUser(x.username) && x.username.trim()))
     && typeof x.password === 'string'
     && x.password.length > 0 && x.password.length <= 4096) {
-    return { v: 1, type: 'submitted', attempt, username: x.username, sure: x.sure, password: x.password };
+    return { v: 1, type: 'submitted', attempt, username: x.username, sure: x.sure, password: x.password, fresh: x.fresh };
   }
   if ((x.type === 'arrived' || x.type === 'gone' || x.type === 'returned')
     && keys(x, ['v', 'type', 'attempt'])) return { v: 1, type: x.type, attempt };
+}
+
+const short = (x: unknown, max: number): x is string => typeof x === 'string' && x.length <= max;
+const length = (x: unknown) => x === null || integer(x);
+
+export function isAround(x: unknown): x is Around {
+  return record(x) && keys(x, ['title', 'texts', 'minLength', 'maxLength', 'passwordRules', 'invalid'])
+    && typeof x.invalid === 'boolean'
+    && short(x.title, limits.title) && short(x.passwordRules, limits.passwordRules)
+    && length(x.minLength) && length(x.maxLength)
+    && Array.isArray(x.texts) && x.texts.length <= limits.around
+    && x.texts.every((one) => record(one) && keys(one, ['text', 'other'])
+      && short(one.text, limits.aroundText) && typeof one.other === 'boolean');
 }
 
 export function readPageReply(x: unknown): Result<PageReply> {
@@ -174,6 +211,9 @@ export function readPageReply(x: unknown): Result<PageReply> {
     && (x.shown === null || x.shown === false || isUser(x.shown))) {
     const { capture, ready, area, shown } = x;
     return { ok: true, message: { v: 1, type: 'prepared', capture, ready, area, shown } };
+  }
+  if (x.type === 'around' && keys(x, ['v', 'type', 'capture', 'around']) && (x.around === null || isAround(x.around))) {
+    return { ok: true, message: { v: 1, type: 'around', capture: x.capture, around: x.around } };
   }
   if (x.type === 'filled' && keys(x, ['v', 'type', 'capture', 'refs']) && validRefs(x.refs, 0)) {
     return { ok: true, message: { v: 1, type: 'filled', capture: x.capture, refs: x.refs } };
@@ -208,10 +248,20 @@ export function readCommand(x: unknown, size: Size): Result<Command> {
         return { ok: true, message: { v: 1, type: 'prepare', capture: x.capture, refs: x.refs, who: x.who } };
       }
       break;
+    case 'around':
+      if (keys(x, ['v', 'type', 'capture', 'refs']) && integer(x.capture) && validRefs(x.refs)) {
+        return { ok: true, message: { v: 1, type: 'around', capture: x.capture, refs: x.refs } };
+      }
+      break;
+    case 'observe':
+      if (keys(x, ['v', 'type', 'capture', 'refs', 'until']) && integer(x.capture) && validRefs(x.refs) && integer(x.until)) {
+        return { ok: true, message: { v: 1, type: 'observe', capture: x.capture, refs: x.refs, until: x.until } };
+      }
+      break;
     case 'fill':
-      if (keys(x, ['v', 'type', 'capture', 'until', 'writes']) && integer(x.capture)
-        && integer(x.until) && validWrites(x.writes)) {
-        return sized({ v: 1, type: 'fill', capture: x.capture, until: x.until, writes: x.writes }, size);
+      if (keys(x, ['v', 'type', 'capture', 'until', 'writes', 'fresh']) && integer(x.capture)
+        && integer(x.until) && validWrites(x.writes) && validRefs(x.fresh, 0)) {
+        return sized({ v: 1, type: 'fill', capture: x.capture, until: x.until, writes: x.writes, fresh: x.fresh }, size);
       }
   }
   return invalid;

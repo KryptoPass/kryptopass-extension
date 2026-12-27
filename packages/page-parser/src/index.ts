@@ -1,6 +1,9 @@
-import { limits, type Area, type Field, type Group, type Shown, type Snapshot } from '@kryptopass/page-messages';
+import { asksPassword } from '@kryptopass/heuristics';
+import { limits, type Around, type Area, type Field, type Group, type Shown, type Snapshot } from '@kryptopass/page-messages';
+import { around } from './around';
 import { acrossHosts, blocks, buttonOwner, openRoots, visible, type Block } from './groups';
 import { shownUser } from './shown';
+export { around as aroundOf } from './around';
 export { visible } from './groups';
 
 type Binding = { node: HTMLInputElement; root: Element; field: Field; group: Group };
@@ -50,7 +53,7 @@ function describe(block: Block, id: number, count: number, first: number): Group
     const tokens = (node.getAttribute('autocomplete') ?? '').trim().toLowerCase()
       .split(/\s+/, limits.tokens + 1).filter(Boolean);
     if (tokens.length > limits.tokens) truncated = true;
-    return {
+    const field: Field = {
       ref: first + i, type, autocomplete: tokens.slice(0, limits.tokens).map((token) => text(token)),
       name: text(node.name, false), id: text(node.id, false), label: label(node),
       placeholder: text(node.placeholder, false),
@@ -59,6 +62,8 @@ function describe(block: Block, id: number, count: number, first: number): Group
       empty: node.value === '', focused: node === (node.getRootNode() as Document | ShadowRoot).activeElement,
       written: false,
     };
+    // Whoever reads it needs what it asks for, not how it is drawn now.
+    return asksPassword(field) ? { ...field, type: 'password' } : field;
   });
   const submit = block.actions.find((el) =>
     (el instanceof HTMLButtonElement || el instanceof HTMLInputElement)
@@ -261,6 +266,20 @@ export class PageParser {
     const root = targets[0]?.root;
     const user = root && shownUser(root, new Set(targets.map(({ node }) => node)));
     return user ? user.name : user === false ? false : null;
+  }
+
+  /** What the page says around new passwords. Nothing if any of them is gone. */
+  around(capture: number, refs: readonly number[]): Around | null {
+    const nodes = this.nodes(capture, refs);
+    return nodes.length ? around(nodes) : null;
+  }
+
+  /** Those fields for a password. None if any of them is gone. */
+  nodes(capture: number, refs: readonly number[]): readonly HTMLInputElement[] {
+    if (capture !== this.capture) return [];
+    const found = refs.flatMap((ref) => this.bindings.get(ref) ?? []);
+    return found.length === refs.length && found.every(({ node, field }) => node.isConnected && field.type === 'password')
+      ? found.map(({ node }) => node) : [];
   }
 
   /** The node of the last scan, to point at it. Use `resolve` to write. */

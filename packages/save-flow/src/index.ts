@@ -56,8 +56,8 @@ export class SaveFlows {
 
   /** Ask the page now, without waiting for the next turn. */
   probe(tabId: number): void {
-    const attempt = this.tabs.get(tabId)?.getSnapshot().context.attempt;
-    if (attempt) this.ports.probe(tabId, attempt);
+    const login = this.tabs.get(tabId)?.getSnapshot().context;
+    if (login) this.ports.probe(tabId, login.attempt, login.fresh);
   }
 
   /** A login that had already moved on outlives its tab. */

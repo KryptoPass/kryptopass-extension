@@ -15,12 +15,24 @@ es un formulario y con qué confianza (de 0 a 1), en el formato `Opinion` de
 después de los campos. Los textos de la página nunca se convierten en marcas del
 formato, aunque digan `[FLD]`.
 
+`Zap.marks(title, texts)` usa la **segunda cabeza**, entrenada por nosotros en
+`kryptopass-form-model/rules`: marca qué palabras de los textos de alrededor de una
+contraseña dicen una regla («8», «mayúscula», «solo»). `@kryptopass/password-rules` las
+convierte en reglas para el generador. Su formato está en `rules.ts` y tiene que ser el
+mismo que el de `rules/learn.py`; `test/rules-reference.json` lo comprueba.
+
 ## Los archivos
 
-Zap tiene licencia MIT y ocupa 21 MB en int8. No está en Git. `tools/fetch-zap.sh` lo
-descarga en `public/zap/`, en una revisión fija, y comprueba su SHA-256. Para cambiarlo
-hay que cambiar la revisión y `tools/zap.sha256`. Quien usa el paquete le pasa los
-archivos ya abiertos. Sin ellos deciden las reglas.
+| Archivo | Qué es | MB |
+|---|---|---:|
+| `trunk.onnx` | Las dos primeras capas de Zap, comunes a las dos cabezas | 10 |
+| `forms.onnx` | El resto de Zap, sin tocar | 11 |
+| `rules.onnx` | La segunda cabeza; se abre la primera vez que hace falta | 10 |
+
+Los crea `rules/export.py` (`kryptopass-form-model`), que comprueba que Zap partido
+responde exactamente lo mismo que entero. No están en Git: `tools/fetch-zap.sh` los deja
+en `public/zap/` y comprueba su SHA-256 con `tools/zap.sha256`. Zap tiene licencia MIT.
+Quien usa el paquete le pasa los archivos ya abiertos. Sin ellos deciden las reglas.
 
 ## Comparado con el código del autor (2026-12-26)
 

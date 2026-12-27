@@ -2,14 +2,16 @@ import { browser } from 'wxt/browser';
 import type { Opinion } from '@kryptopass/decision';
 import { logger } from '@kryptopass/log';
 import type { Group } from '@kryptopass/page-messages';
-import { MODEL, type Answer, type Question } from '../model/messages';
+import type { Mark } from '@kryptopass/password-rules';
+import { MODEL, type Answer, type Asked, type Question } from '../model/messages';
 import { Fault } from './fault';
 
 const log = logger('zap');
 const PAGE = '/offscreen.html';
 
 type Port = ReturnType<typeof browser.runtime.connect>;
-type Waiting = { resolve(opinion: Opinion): void; reject(error: Error): void };
+type Said = Exclude<Answer, { type: 'failed' | 'loaded' }>;
+type Waiting = { resolve(said: Said): void; reject(error: Error): void };
 const waiting = new Map<number, Waiting>();
 let line: Promise<Port> | undefined;
 
@@ -30,8 +32,8 @@ async function connect(): Promise<Port> {
     if (answer.type === 'loaded') return log.info('loaded', { ms: answer.ms });
     const one = waiting.get(answer.id);
     waiting.delete(answer.id);
-    if (answer.type === 'opinion') one?.resolve(answer.opinion);
-    else one?.reject(new Fault('noModel'));
+    if (answer.type === 'failed') one?.reject(new Fault('noModel'));
+    else one?.resolve(answer);
   });
   port.onDisconnect.addListener(() => {
     void browser.runtime.lastError;
@@ -51,12 +53,25 @@ export function open(): Promise<Port> {
   return line;
 }
 
-export async function read(group: Group, path: string): Promise<Opinion> {
+async function ask(asked: Asked): Promise<Said> {
   const port = await open();
   // The page may still hold answers for an earlier life of this worker.
   const id = crypto.getRandomValues(new Uint32Array(1))[0]!;
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject });
-    port.postMessage({ id, group, path } satisfies Question);
+    port.postMessage({ id, ...asked } satisfies Question);
   });
+}
+
+export async function read(group: Group, path: string): Promise<Opinion> {
+  const said = await ask({ group, path });
+  if (said.type !== 'opinion') throw new Fault('noModel');
+  return said.opinion;
+}
+
+/** The words around a password that state its rules. */
+export async function marks(title: string, texts: readonly string[]): Promise<readonly Mark[]> {
+  const said = await ask({ title, texts });
+  if (said.type !== 'marks') throw new Fault('noModel');
+  return said.marks;
 }

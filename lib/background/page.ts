@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import {
   readCommand, readPageMessage, readPageReply, readSaveMessage,
-  type Area, type Command, type SaveMessage, type Who, type Write,
+  type Area, type Around, type Command, type SaveMessage, type Who, type Write,
 } from '@kryptopass/page-messages';
 import type { Place } from '@kryptopass/connection';
 import type { Address, Page, Ready, Written } from '@kryptopass/fill-flow';
@@ -15,6 +15,7 @@ const size = (text: string) => new TextEncoder().encode(text).length;
 
 /** Only the browser identifies the document and origin. Consume each scan once. */
 export function listen(changed: (address: Address, origin: string, step: number) => void,
+  spoke: (tabId: number, ours: boolean) => void,
   saving: (address: Address, origin: string, message: SaveMessage) => number | undefined): void {
   browser.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
     const tabId = sender.tab?.id;
@@ -32,6 +33,8 @@ export function listen(changed: (address: Address, origin: string, step: number)
     const message = result.message;
     if (message.type === 'changed') {
       changed({ tabId, documentId }, origin, message.step);
+    } else if (message.type === 'spoke') {
+      spoke(tabId, message.ours);
     } else {
       if (request?.documentId !== documentId || request.page) return respond(false);
       request.page = { tabId, documentId, origin, path: sender.url ? new URL(sender.url).pathname : '', snapshot: message };
@@ -78,6 +81,13 @@ export async function prepare(page: Page, refs: number[], who: Who = null): Prom
     && reply.message.ready) return { area: reply.message.area, shown: reply.message.shown };
 }
 
+/** What the page says around new passwords. */
+export async function around(page: Page, refs: readonly number[]): Promise<Around | null> {
+  const { capture } = page.snapshot;
+  const reply = readPageReply(await send(page, { v: 1, type: 'around', capture, refs }));
+  return reply.ok && reply.message.type === 'around' && reply.message.capture === capture ? reply.message.around : null;
+}
+
 /** Where the fields are inside the browser's view, in screen pixels. The page
  * only gives the box: Brave falsifies the window size that pages can read. */
 export async function placeOf(tabId: number, area: Area | null): Promise<Place | null> {
@@ -88,9 +98,10 @@ export async function placeOf(tabId: number, area: Area | null): Promise<Place |
   return { x, y, width, height, viewWidth: tab.width, viewHeight: tab.height };
 }
 
-export async function write(page: Page, writes: Write[], until: number): Promise<Written> {
+/** `fresh`: those of a new password. */
+export async function write(page: Page, writes: Write[], until: number, fresh: readonly number[] = []): Promise<Written> {
   const { capture } = page.snapshot;
-  const command = readCommand({ v: 1, type: 'fill', capture, writes, until }, size);
+  const command = readCommand({ v: 1, type: 'fill', capture, writes, until, fresh }, size);
   if (!command.ok || Date.now() >= until) return 'some';
   const reply = readPageReply(await send(page, command.message));
   if (!reply.ok || reply.message.type !== 'filled' || reply.message.capture !== capture) return 'some';
@@ -101,4 +112,8 @@ export async function write(page: Page, writes: Write[], until: number): Promise
 
 export async function watch(address: Address, until: number): Promise<void> {
   if (await send(address, { v: 1, type: 'watch', until }) !== true) throw new Fault('watchRefused');
+}
+
+export async function observe({ snapshot: { capture }, ...address }: Page, refs: readonly number[], until: number): Promise<void> {
+  if (await send(address, { v: 1, type: 'observe', capture, refs, until }) !== true) throw new Fault('watchRefused');
 }

@@ -2,6 +2,7 @@
 const keys = [
   'tab', 'step', 'ms', 'count', 'forms', 'confidence', 'asks', 'sure', 'action', 'why', 'purpose', 'rules',
   'model', 'plan', 'fields', 'operation', 'flow', 'holds', 'answered', 'gesture', 'request', 'answer', 'reason', 'user', 'follows',
+  'texts', 'marks', 'others', 'accents', 'fresh',
 ] as const;
 type Key = typeof keys[number];
 const known: ReadonlySet<string> = new Set(keys);

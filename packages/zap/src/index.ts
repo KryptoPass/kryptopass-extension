@@ -1,7 +1,9 @@
 import type { FieldRole, Guess, Opinion, Purpose } from '@kryptopass/decision';
 import type { Group } from '@kryptopass/page-messages';
-import { start, type Run } from './engine.ts';
+import type { Mark } from '@kryptopass/password-rules';
+import { Engine, type Networks } from './engine.ts';
 import { windows } from './format.ts';
+import { found, page } from './rules.ts';
 import { WordPiece } from './wordpiece.ts';
 export { explain } from './format.ts';
 
@@ -18,10 +20,9 @@ const roles = [
   'cardYear', 'cardCode', 'birthday', 'search', 'captcha', 'other',
 ] as const satisfies readonly FieldRole[];
 
-/** What `tools/fetch-zap.sh` downloads. `wasm` is an address. */
-export type Files = Readonly<{
+/** What `tools/fetch-zap.sh` leaves in place. `wasm` is an address. */
+export type Files = Networks & Readonly<{
   tokenizer: { model: { vocab: Readonly<Record<string, number>> } };
-  network: ArrayBuffer;
   wasm: string;
 }>;
 
@@ -35,18 +36,19 @@ function rank<T>(names: readonly T[], outputs: readonly number[]): Guess<T>[] {
     .sort((a, b) => b.confidence - a.confidence);
 }
 
-/** Says what a form and its fields are for. It does not decide what to fill. */
+/** Says what a form and its fields are for, and which words around a password
+ * state its rules. It does not decide what to do with it. */
 export class Zap {
   private readonly tokenizer: WordPiece;
-  private readonly run: Run;
+  private readonly engine: Engine;
 
-  constructor(vocabulary: Readonly<Record<string, number>>, run: Run) {
+  constructor(vocabulary: Readonly<Record<string, number>>, engine: Engine) {
     this.tokenizer = new WordPiece(new Map(Object.entries(vocabulary)));
-    this.run = run;
+    this.engine = engine;
   }
 
-  static async load({ tokenizer, network, wasm }: Files): Promise<Zap> {
-    return new Zap(tokenizer.model.vocab, await start(network, wasm));
+  static async load({ tokenizer, wasm, ...networks }: Files): Promise<Zap> {
+    return new Zap(tokenizer.model.vocab, await Engine.start(networks, wasm));
   }
 
   /** `path` is that of the page, like `/account/signup`, without its query. */
@@ -55,7 +57,7 @@ export class Zap {
     const fields: Opinion['fields'][number][] = [];
     const parts = windows(this.tokenizer, group, path);
     for (const part of parts) {
-      const outputs = await this.run(part.ids);
+      const outputs = await this.engine.forms(part.ids);
       const form = outputs(0);
       sums.forEach((sum, index) => { sums[index] = sum + form[index]! / parts.length; });
       for (const { ref, at } of part.fields) {
@@ -66,5 +68,11 @@ export class Zap {
       }
     }
     return { purposes: rank(purposes, sums), fields };
+  }
+
+  /** `texts` are those around the password, in the order of the page. */
+  async marks(title: string, texts: readonly string[]): Promise<Mark[]> {
+    const asked = page(this.tokenizer, title, texts);
+    return found(asked, await this.engine.rules(asked.ids));
   }
 }

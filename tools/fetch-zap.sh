@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
-# Downloads Zap, the model that reads forms, at a fixed revision, and checks it before use.
+# Puts the model that reads forms in public/zap and checks it before use.
+# The networks come from `rules/export.py` of kryptopass-form-model.
+# Usage: tools/fetch-zap.sh [folder with trunk.onnx, forms.onnx and rules.onnx]
 set -euo pipefail
+from=$(realpath "${1:-$(dirname "$0")/../../kryptopass-form-model/runs/export}")
 cd "$(dirname "$0")/.."
 revision=0ab38d45793577230569ad77e0e52fcdfb67b9dc
 base=https://huggingface.co/ProCreations/Zap/resolve/$revision
 target=public/zap
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-curl -fsSL -A Mozilla/5.0 -o "$work/model.onnx" "$base/onnx/model_quantized.onnx"
 curl -fsSL -A Mozilla/5.0 -o "$work/tokenizer.json" "$base/tokenizer.json"
+cp "$from"/{trunk,forms,rules}.onnx "$work/"
 (cd "$work" && sha256sum --check --strict) < tools/zap.sha256
 mkdir -p "$target"
-cp "$work"/{model.onnx,tokenizer.json} "$target/"
+cp "$work"/{trunk.onnx,forms.onnx,rules.onnx,tokenizer.json} "$target/"
 cat > "$target/NOTICE.txt" <<'NOTICE'
-model.onnx, tokenizer.json: Zap, by ProCreations. MIT License.
+trunk.onnx, forms.onnx, tokenizer.json: Zap, by ProCreations, cut in two. MIT License.
+rules.onnx: trained by KryptoPass from the last layers of Zap. MIT License.
 https://huggingface.co/ProCreations/Zap
 ort.wasm: ONNX Runtime, Copyright (c) Microsoft Corporation. MIT License.
 https://github.com/microsoft/onnxruntime
