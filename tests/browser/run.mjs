@@ -5,7 +5,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright-core';
-import { cases as saves, EMAIL, PASSWORD, Person, sleep } from './cases.mjs';
+import { cases as saves, EMAIL, idle, PASSWORD, Person, sleep } from './cases.mjs';
 import { fills } from './fills.mjs';
 import { serve } from './server.mjs';
 
@@ -92,6 +92,7 @@ async function attempt(act, sites) {
       await checkLog(context, [EMAIL, PASSWORD, 'localhost', 'http']);
       return seen;
     }
+    await idle(context);
     await new Promise((resolve) => setTimeout(resolve, SETTLED_MS));
     await checkLog(context, [EMAIL, PASSWORD, 'localhost', 'http']);
     return standing(await readFile(log, 'utf8'));

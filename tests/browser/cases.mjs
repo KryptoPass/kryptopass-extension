@@ -41,8 +41,23 @@ export class Person {
   send() { return this.page.locator('form button:visible').last().click(); }
 }
 
-/** Puts the service worker to sleep, as the browser does between two steps. */
+/** Waits for the worker to finish what it has: loading the model blocks it for
+ * a moment, more if the computer is busy, and the messages wait in line. */
+export async function idle(context) {
+  for (let quick = 0, left = 60; quick < 3 && left; left--) {
+    const worker = context.serviceWorkers().at(-1);
+    if (!worker) return;
+    const start = Date.now();
+    if (!await worker.evaluate(() => true).catch(() => false)) return;
+    quick = Date.now() - start < 50 ? quick + 1 : 0;
+    await wait(100);
+  }
+}
+
+/** Puts the service worker to sleep, as the browser does between two steps:
+ * never in the middle of something. */
 export async function sleep({ context, extension }) {
+  await idle(context);
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extension}/manifest.json`);
   const session = await context.newCDPSession(page);
@@ -127,6 +142,42 @@ export const cases = [
     await me.password();
     await me.press('Entrar');
   }],
+  ['el trabajador se duerme antes de enviar el usuario', saves(ALIAS), async (me, world) => {
+    await me.open('paginas.html');
+    await me.user(ALIAS);
+    await sleep(world);
+    await me.page.bringToFront();
+    await me.press('Siguiente');
+    await me.page.waitForURL('**/clave.html');
+    await me.password();
+    await me.press('Entrar');
+  }],
+  ['el trabajador se duerme antes de enviar la contraseña', saves(ALIAS), async (me, world) => {
+    await me.open('login.html');
+    await me.user(ALIAS);
+    await me.password();
+    await sleep(world);
+    await me.page.bringToFront();
+    await me.press('Entrar');
+  }],
+  ...[['paginas.html', 'el usuario'], ['login.html', 'la contraseña']].map(([path, what]) =>
+    [`el trabajador está ocupado al enviar ${what}`, saves(ALIAS), async (me, { context }) => {
+      await me.open(path);
+      await me.user(ALIAS);
+      if (path === 'login.html') await me.password();
+      await idle(context);
+      const busy = context.serviceWorkers()[0].evaluate(() => {
+        for (const end = Date.now() + 2000; Date.now() < end;);
+      });
+      await wait(100);
+      await me.press(path === 'login.html' ? 'Entrar' : 'Siguiente');
+      if (path !== 'login.html') {
+        await me.page.waitForURL('**/clave.html');
+        await me.password();
+        await me.press('Entrar');
+      }
+      await busy;
+    }]),
   ['contraseña errónea y otro intento', saves(ALIAS), async (me) => {
     await me.firstPage(ALIAS);
     await me.open('mal.html');
