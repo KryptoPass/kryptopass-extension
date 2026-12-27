@@ -86,30 +86,64 @@ export async function ask(ports: Ports, { request, fields }: Question, signal: A
   return { ticket, at: ports.now(), received: fields.filter((field) => Object.hasOwn(values, field)), values: new Once(values) };
 }
 
-function groupDescription(page: Page, verdict: Verdict, targets: readonly Target[]) {
-  const group = page.snapshot.input.groups.find((item) => item.id === verdict.group);
-  return JSON.stringify(group?.fields.map(({ ref, type, name, autocomplete, maxLength, written, empty }) =>
-    [type, name, autocomplete, maxLength, written, empty, targets.find((t) => t.refs.includes(ref))?.role]));
-}
+/** How long to wait before each new look at a page that is being redrawn. */
+const LOOKS = [0, 150, 350, 600] as const;
 
-/** One fresh scan after the wait. Never transfer the answer to a different
- * group or reinterpret an offer as permission to send additional fields. */
-async function again(ports: Ports, page: Page, { verdict, asks, opinions }: Judgement, targets: readonly Target[],
-  previous: Session | undefined) {
+type Spot = Readonly<{ page: Page; targets: readonly Target[] }>;
+type Before = Readonly<{ page: Page; judgement: Judgement; question: Question; previous: Session | undefined }>;
+
+/** Where the page asks now for what the user has just given. A site may redraw
+ * its form at any moment, so what counts is what it asks for and not which
+ * element does it. The answer is never stretched to other fields. */
+async function look(ports: Ports, { page, judgement, question, previous }: Before,
+  received: readonly Role[]): Promise<Spot> {
+  const { targets, who, shown, change } = question;
   const fresh = await ports.scan(page, !previous);
   if (fresh.origin !== page.origin || fresh.documentId !== page.documentId) throw new Refusal('documentChanged');
   // What was decided without the model is checked without it.
-  const judgement = await judge(fresh.snapshot.input, !previous,
-    async (group) => opinions.length ? ports.consult(group, fresh.path) : null);
-  const current = judgement.verdict;
-  if (judgement.asks !== asks || current.kind !== verdict.kind || current.intent !== verdict.intent
-    || current.group !== verdict.group) throw new Refusal('decisionChanged');
-  const plan = planOf(fresh, current, previous, ports.now());
-  if (plan.type !== 'request' || plan.targets.length !== targets.length
-    || groupDescription(page, verdict, targets) !== groupDescription(fresh, current, plan.targets)) {
-    throw new Refusal('fieldsChanged');
+  const now = await judge(fresh.snapshot.input, !previous,
+    async (group) => judgement.opinions.length ? ports.consult(group, fresh.path) : null);
+  // The form is still there, but the user went to another one.
+  const { group } = judgement.verdict;
+  const moved = now.verdict.group !== group && fresh.snapshot.input.groups.some(({ id }) => id === group);
+  const plan = planOf(fresh, now.verdict, previous, ports.now());
+  if (moved || (now.asks && !judgement.asks) || plan.type !== 'request'
+    || plan.targets.length !== targets.length
+    || plan.targets.some(({ role }, index) => role !== targets[index]!.role)) throw new Refusal('decisionChanged');
+  // Somebody typed during the question: that text is theirs.
+  const had = occupied(page);
+  const has = occupied(fresh);
+  const filled = ({ refs }: Target, list: readonly number[]) => refs.some((ref) => list.includes(ref));
+  if (plan.targets.some((target, index) => filled(target, has) && !filled(targets[index]!, had))
+    || (plan.gesture === 'change' && !change)) throw new Refusal('fieldsChanged');
+  // Never leave part of one account beside part of another.
+  if (plan.targets.some((target) => !received.includes(target.role) && filled(target, has))) {
+    throw new Refusal('incompleteReplacement');
+  }
+  const refs = plan.targets.filter(({ role }) => received.includes(role)).flatMap((target) => target.refs);
+  if (refs.length) {
+    const user = plan.targets.find(({ role }) => role === 'username');
+    // A redrawn form may lose the username that was typed: nothing to compare.
+    const lost = typeof who === 'number' && !filled(user!, has);
+    const ready = await ports.prepare(fresh, refs, lost ? null : typeof who === 'number' ? user!.refs[0] : who);
+    if (!ready) throw new Refusal('fieldsNotReady');
+    if (!lost && ready.shown !== shown) throw new Refusal('userChanged');
   }
   return { page: fresh, targets: plan.targets };
+}
+
+/** Looks again for a moment if the form is not there: it may be coming back. */
+async function locate(ports: Ports, before: Before, received: readonly Role[]): Promise<Spot> {
+  for (const [index, wait] of LOOKS.entries()) {
+    if (wait) await ports.pause(wait);
+    try {
+      return await look(ports, before, received);
+    } catch (error) {
+      const passing = error instanceof Refusal && ['decisionChanged', 'fieldsNotReady'].includes(error.reason);
+      if (!passing || index === LOOKS.length - 1) throw error;
+    }
+  }
+  throw new Refusal('fieldsNotReady');
 }
 
 /** A code for several fields, one digit in each. */
@@ -125,35 +159,31 @@ function writesFor(targets: readonly Target[], values: Values): Write[] {
   });
 }
 
-export type Checked = Readonly<{ page: Page; session: Session; writes: Once<Write[]> }>;
+export type Checked = Readonly<{ spot: Spot; session: Session; values: Once<Values> }>;
 
-export async function check(ports: Ports, page: Page, judgement: Judgement, question: Question, delivery: Delivery,
-  previous: Session | undefined): Promise<Checked> {
-  const { targets, fields, who, shown, change } = question;
+export async function check(ports: Ports, before: Before, delivery: Delivery): Promise<Checked> {
+  const { question: { fields, change }, previous } = before;
   const { ticket, received, at } = delivery;
   const values = delivery.values.take() ?? {};
-  const taken = occupied(page);
-  const checked = await again(ports, page, judgement, targets, previous);
-  // Never leave part of one account beside part of another.
-  const keeps = targets.some(({ role, refs }) => !received.includes(role) && refs.some((ref) => taken.includes(ref)));
-  if (keeps || (change && received.length !== fields.length)) throw new Refusal('incompleteReplacement');
-  const { origin, documentId, snapshot: { step } } = checked.page;
-  const session = record(previous, { origin, documentId, step }, ticket, fields, received, at);
-  const writes = writesFor(checked.targets, values);
-  if (writes.length) {
-    const currentWho = typeof who === 'number'
-      ? checked.targets.find(({ role }) => role === 'username')!.refs[0] : who;
-    const current = await ports.prepare(checked.page, writes.map(({ ref }) => ref), currentWho);
-    if (!current) throw new Refusal('fieldsNotReady');
-    if (current.shown !== shown) throw new Refusal('userChanged');
-  }
-  return { page: checked.page, session, writes: new Once(writes) };
+  if (change && received.length !== fields.length) throw new Refusal('incompleteReplacement');
+  const spot = await locate(ports, before, received);
+  writesFor(spot.targets, values);
+  const { origin, documentId, snapshot: { step } } = spot.page;
+  return { spot, session: record(previous, { origin, documentId, step }, ticket, fields, received, at), values: new Once(values) };
 }
 
-export async function write(ports: Ports, { page, session, writes }: Checked, fields: readonly Role[],
+export async function write(ports: Ports, before: Before, { spot, session, values }: Checked, received: readonly Role[],
   doubt: string | undefined): Promise<void> {
-  const list = writes.take() ?? [];
-  if (list.length && !await ports.write(page, list, session.until)) throw new Refusal('writeFailed');
-  ports.tell(page.tabId, { what: 'filled', fields });
-  if (doubt !== undefined && list.length) await ports.remember(page.origin, doubt).catch(() => {});
+  const own = values.take() ?? {};
+  const put = ({ page, targets }: Spot) => {
+    const writes = writesFor(targets, own);
+    return writes.length ? ports.write(page, writes, session.until) : 'all';
+  };
+  let done = await put(spot);
+  // Redrawn just before writing. Only if nothing went in: never write twice.
+  if (done === 'none') done = await put(await locate(ports, before, received));
+  if (done !== 'all') throw new Refusal('writeFailed');
+  const { tabId, origin } = before.page;
+  ports.tell(tabId, { what: 'filled', fields: received });
+  if (doubt !== undefined && received.length) await ports.remember(origin, doubt).catch(() => {});
 }

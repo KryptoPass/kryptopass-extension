@@ -12,8 +12,12 @@ finding ─▶ opening ─▶ reading ─▶ preparing ─▶ claiming ─▶ as
 - `claiming`: borra el acceso guardado antes de continuar. Si el trabajador muere durante
   la pregunta, no puede pedir dos veces lo mismo.
 - `asking`: espera a KryptoPass, a veces minutos. Es el único paso que se corta a medias.
-- `checking`: vuelve a leer la página. Si algo cambió, no escribe.
+- `checking`: vuelve a leer la página. Si sigue pidiendo lo mismo se rellena, aunque haya
+  redibujado el formulario; si no está, vuelve a mirar durante un segundo. No escribe si
+  ahora pide otra cosa, si muestra otro usuario o si alguien escribió mientras tanto.
 - `keeping`: guarda qué se entregó antes de escribirlo.
+- `writing`: si la página se redibujó justo antes y no entró nada, busca los campos una
+  vez más. Nunca escribe dos veces.
 - Todo lo que falla o se interrumpe pasa por `stopping`, que borra los valores y suelta la página.
 
 | Archivo | Qué hace |

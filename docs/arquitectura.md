@@ -193,7 +193,9 @@ genere o cambie una contraseña exige que sea segura (`sure`).
 
 **Preguntar** abre siempre el panel de cuentas, aunque esa cuenta ya pudiera entrar
 sola: `Start` va con `change`, o con `guess` si solo se pide el usuario. Tras elegir se
-vuelve a leer y a decidir; si el resultado cambió, no se escribe. En los pasos que
+vuelve a leer y a decidir: cuenta lo que la página pide, no qué elemento lo pide. Si
+redibujó el formulario pero pide lo mismo, se rellena; si pide otra cosa, no se
+escribe. En los pasos que
 siguen solos no se puede preguntar: Zap rellena solo si está seguro, y frena si está
 seguro de que es otra cosa.
 

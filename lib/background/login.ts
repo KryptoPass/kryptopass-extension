@@ -27,6 +27,7 @@ function tell(tab: number, told: Told): void {
 const flows = new FillFlows({
   inject: pages.inject, currentDocument: pages.currentDocument, scan: pages.scan, prepare: pages.prepare,
   placeOf: pages.placeOf, write: pages.write, watch: pages.watch,
+  pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   find: storage.find, save: storage.save, close: storage.close,
   answered: answers.answered, remember: answers.remember, consult, ask, tell, now: Date.now,
 });

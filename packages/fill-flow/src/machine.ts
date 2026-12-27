@@ -37,6 +37,9 @@ type Context = Input & {
 };
 type Step = { input: Context };
 
+const before = ({ page, judgement, question, previous }: Context) =>
+  ({ page: page!, judgement: judgement!, question: question!, previous });
+
 /** Where the page comes from. `known` is a document that was already seen. */
 async function open({ input: { tabId, ports, gesture, change, previous } }: Step): Promise<Page | Address | 'known' | undefined> {
   if (gesture) return ports.scan(await ports.inject(tabId), true);
@@ -77,13 +80,12 @@ export const fillMachine = setup({
     // mid-request, it cannot retry fields whose delivery is unknown.
     claim: fromPromise(({ input }: Step) => input.previous ? input.ports.close(input.tabId) : input.withdrawn()),
     ask: fromPromise(({ input, signal }: Step & { signal: AbortSignal }) => steps.ask(input.ports, input.question!, signal)),
-    check: fromPromise(({ input: { ports, page, judgement, question, delivery, previous } }: Step) =>
-      steps.check(ports, page!, judgement!, question!, delivery!, previous)),
+    check: fromPromise(({ input }: Step) => steps.check(input.ports, before(input), input.delivery!)),
     keep: fromPromise(async ({ input: { ports, tabId, checked } }: Step) => {
       const { session } = checked!;
       if (!complete(session)) await ports.save(tabId, session);
     }),
-    write: fromPromise(({ input }: Step) => steps.write(input.ports, input.checked!, input.delivery!.received, input.doubt)),
+    write: fromPromise(({ input }: Step) => steps.write(input.ports, before(input), input.checked!, input.delivery!.received, input.doubt)),
     watch: fromPromise(({ input }: Step) => input.ports.watch(input.page!, input.checked!.session.until)),
     notify: fromPromise(async ({ input, signal }: Step & { signal: AbortSignal }) => {
       await input.withdrawn();
@@ -107,7 +109,7 @@ export const fillMachine = setup({
     // A value that was not used must not wait for the garbage collector.
     wipe: ({ context }) => {
       context.delivery?.values.take();
-      context.checked?.writes.take();
+      context.checked?.values.take();
     },
   },
 }).createMachine({

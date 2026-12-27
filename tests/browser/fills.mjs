@@ -55,9 +55,55 @@ const reads = Object.entries({
   return flows();
 }]);
 
+/** What the page does while the user chooses the account, and how it ends. */
+const redraws = [
+  ['redibuja el formulario', [ALIAS, PASSWORD], () => {
+    const form = document.querySelector('form');
+    form.replaceWith(form.cloneNode(true));
+  }],
+  ['lo quita y lo trae de vuelta', [ALIAS, PASSWORD], () => {
+    const form = document.querySelector('form');
+    const next = form.cloneNode(true);
+    form.replaceWith('Cargando');
+    setTimeout(() => document.body.append(next), 600);
+  }],
+  ['lo redibuja con un aviso y otros textos', [ALIAS, PASSWORD], () => {
+    const form = document.querySelector('form');
+    const next = form.cloneNode(true);
+    next.prepend('La sesión caducó');
+    next.querySelector('input').placeholder = 'Tu usuario';
+    form.replaceWith(next);
+  }],
+  ['lo cambia por un registro', ['', ''], () => {
+    const form = document.querySelector('form');
+    const next = form.cloneNode(true);
+    next.querySelector('button').textContent = 'Crear cuenta';
+    next.querySelector('[type=password]').autocomplete = 'new-password';
+    document.querySelectorAll('h1, h2').forEach((title) => { title.textContent = 'Crear cuenta'; });
+    form.replaceWith(next);
+  }],
+  ['lo redibuja y alguien escribe en él', ['otra', ''], () => {
+    const form = document.querySelector('form');
+    const next = form.cloneNode(true);
+    form.replaceWith(next);
+    next.querySelector('input').value = 'otra';
+  }],
+].map(([name, expected, change]) => [`durante la pregunta, la página ${name}`, expected,
+  async (me, { gesture, hold, release, asked }) => {
+    await me.open('login.html');
+    await hold();
+    await gesture(me);
+    await asked(1);
+    await me.page.evaluate(change);
+    await release();
+    await wait(2500);
+    return (await values(me)).slice(0, 2);
+  }]);
+
 export const fills = [
   ...once,
   ...reads,
+  ...redraws,
   ['un acceso dudoso solo se pregunta una vez', ['change', 'login'], async (me, { gesture, gestures }) => {
     for (let visit = 0; visit < 2; visit++) {
       await me.open('dudoso.html');

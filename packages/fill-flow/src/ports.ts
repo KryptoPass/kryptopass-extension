@@ -8,6 +8,9 @@ export type Address = { tabId: number; documentId: string };
 export type Page = Address & { origin: string; path: string; snapshot: Snapshot };
 export type Ready = { area: Area | null; shown: Shown };
 
+/** How much of what was sent the page took. */
+export type Written = 'all' | 'some' | 'none';
+
 /** What happened, for the log. */
 export type Told =
   | { what: 'unreadable'; error: unknown }
@@ -26,7 +29,8 @@ export type Ports = Readonly<{
   /** Nothing if the fields changed. */
   prepare(page: Page, refs: number[], who: Who): Promise<Ready | undefined>;
   placeOf(tabId: number, area: Area | null): Promise<Place | null>;
-  write(page: Page, writes: Write[], until: number): Promise<boolean>;
+  write(page: Page, writes: Write[], until: number): Promise<Written>;
+  pause(ms: number): Promise<void>;
   watch(address: Address, until: number): Promise<void>;
   /** The opinion of the model. */
   consult(group: Group, path: string): Promise<Opinion | null>;

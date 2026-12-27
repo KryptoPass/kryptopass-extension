@@ -4,7 +4,7 @@ import {
   type Area, type Command, type SaveMessage, type Who, type Write,
 } from '@kryptopass/page-messages';
 import type { Place } from '@kryptopass/connection';
-import type { Address, Page, Ready } from '@kryptopass/fill-flow';
+import type { Address, Page, Ready, Written } from '@kryptopass/fill-flow';
 import { Fault } from './fault';
 
 export type { Address, Page } from '@kryptopass/fill-flow';
@@ -98,14 +98,15 @@ export async function placeOf(tabId: number, area: Area | null): Promise<Place |
   return { x, y, width, height, viewWidth: tab.width, viewHeight: tab.height };
 }
 
-export async function write(page: Page, writes: Write[], until: number): Promise<boolean> {
+export async function write(page: Page, writes: Write[], until: number): Promise<Written> {
   const { capture } = page.snapshot;
   const command = readCommand({ v: 1, type: 'fill', capture, writes, until }, size);
-  if (!command.ok || Date.now() >= until) return false;
+  if (!command.ok || Date.now() >= until) return 'some';
   const reply = readPageReply(await send(page, command.message));
-  return reply.ok && reply.message.type === 'filled' && reply.message.capture === capture
-    && reply.message.refs.length === writes.length
-    && reply.message.refs.every((ref, index) => ref === writes[index]?.ref);
+  if (!reply.ok || reply.message.type !== 'filled' || reply.message.capture !== capture) return 'some';
+  const { refs } = reply.message;
+  if (!refs.length) return 'none';
+  return refs.length === writes.length && refs.every((ref, index) => ref === writes[index]?.ref) ? 'all' : 'some';
 }
 
 export async function watch(address: Address, until: number): Promise<void> {

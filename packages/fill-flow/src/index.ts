@@ -3,7 +3,7 @@ import { fillMachine, type Change } from './machine.ts';
 import type { Ports } from './ports.ts';
 import { Turns } from './turns.ts';
 export type { Change } from './machine.ts';
-export { Refusal, type Address, type Page, type Ports, type Ready, type Refused, type Told } from './ports.ts';
+export { Refusal, type Address, type Page, type Ports, type Ready, type Refused, type Told, type Written } from './ports.ts';
 
 /** A fill that waits for its turn or has already begun. */
 class Fill {
