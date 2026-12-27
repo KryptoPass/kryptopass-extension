@@ -18,6 +18,8 @@
     "code": ["code"],
     "otp": ["one time code"],
     "secret": ["password", "passwd", "pass", "passcode", "pwd"],
+    "secretPart": ["passw", "pwd", "passphrase"],
+    "notSecret": ["hint", "reminder", "question", "answer", "length", "manager"],
     "user": ["user", "user name", "user id", "login", "login name", "login id"],
     "email": ["e-mail"],
     "phone": ["phone", "mobile"],
@@ -43,12 +45,15 @@
     "verification": ["código de acceso", "código de verificación", "código de seguridad"],
     "code": ["código"],
     "secret": ["contraseña", "clave"],
+    "secretPart": ["contraseña"],
+    "notSecret": ["pista", "recordatorio", "pregunta", "respuesta", "longitud"],
     "user": ["usuario", "cuenta"],
     "email": ["correo"],
     "phone": ["teléfono", "móvil", "celular"],
     "secondary": ["mostrar", "ocultar", "ver", "cancelar", "cancela", "reenviar"]
   },
   "pt": {
+    "secretPart": ["senha", "palavra passe"],
     "profile": ["nome completo", "data de nascimento"],
     "recovery": ["recuperar", "recuperação"]
   },
@@ -57,9 +62,11 @@
     "secondary": ["cancella"]
   },
   "sv": {
+    "secretPart": ["lösenord"],
     "signup": ["registrera"]
   },
   "und": {
+    "secretPart": ["passwort", "kennwort", "mot de passe", "wachtwoord", "hasło", "heslo", "şifre", "пароль", "κωδικός πρόσβασης", "パスワード", "密码", "密碼", "비밀번호", "รหัสผ่าน", "كلمة المرور", "סיסמה"],
     "otp": ["OTP", "TOTP", "2FA", "MFA"],
     "notCode": ["CAPTCHA", "PIN", "CVV", "CVC"],
     "secondary": ["Google", "Facebook", "Apple", "Microsoft", "GitHub", "github"]

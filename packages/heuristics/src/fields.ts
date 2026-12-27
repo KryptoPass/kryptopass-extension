@@ -54,27 +54,24 @@ function signals(field: Field) {
   return { field, label, role, fresh, conflict, username, mail, explicit: false, strongCode };
 }
 
-export type Signals = ReturnType<typeof signals>;
-
-/** "Show password" turns the field into plain text. Both its own name and its
- * label must still ask for the secret. */
-function unmasked({ field, label, role, fresh, conflict }: Signals): boolean {
-  return field.type === 'text' && !role && !fresh && !conflict && !user.test(label)
-    && secretWord.test(words(field.name, field.id)) && secretWord.test(words(field.label, field.placeholder));
+/** Whether a field for the user wants an email, and not another name. */
+export function wantsEmail(field: Field): boolean {
+  return field.type === 'email' || field.autocomplete.includes('email')
+    || email.test(words(field.name, field.id, field.placeholder, field.label));
 }
+
+export type Signals = ReturnType<typeof signals>;
 
 /** Some banks also mask the user, and each field has its own button to show it.
  * Only a user followed by its password, with nothing else, is read this way. */
 export function read(fields: readonly Field[]) {
   const all = fields.map(signals);
   const visible = all.filter(({ field }) => field.visible);
-  const secrets = visible.filter((s) => s.field.type === 'password' || unmasked(s));
+  const secrets = visible.filter((s) => s.field.type === 'password');
   const [first, second, ...rest] = secrets;
   const asksUser = (s: Signals) => s.username && !secretWord.test(s.label);
   if (first && second && !rest.length && !first.explicit && !first.fresh && !first.conflict
     && asksUser(first) && !asksUser(second)) first.role = 'username';
-  const [account, secret, ...others] = visible;
-  if (account?.role === 'username' && secret && !others.length && unmasked(secret)) secret.role = 'password';
   return all;
 }
 

@@ -4,6 +4,8 @@ import { abstain, gather } from './evidence.ts';
 import { choose } from './targets.ts';
 import type { Verdict } from './verdict.ts';
 import { veto } from './vetoes.ts';
+export { wantsEmail } from './fields.ts';
+export { asksPassword } from './secret.ts';
 export { accountFields, usernameStep } from './saving.ts';
 export type { Intent, Reason, Role, Target, Verdict } from './verdict.ts';
 

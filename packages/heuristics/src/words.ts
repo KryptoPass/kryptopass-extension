@@ -44,6 +44,10 @@ export const code = contains(alternatives('verification'));
 export const codeWord = contains(alternatives('code'));
 export const otpLabel = contains(alternatives('otp'));
 export const user = contains(alternatives('user', ' ?'));
+/** Anywhere in a word: `txtNewPassword1`, 新しいパスワード. */
+export const secretPart = new RegExp(alternatives('secretPart'), 'u');
+/** About a password, but not one. */
+export const notSecret = contains(alternatives('notSecret'));
 export const secretWord = contains(alternatives('secret'));
 export const email = contains(alternatives('email', ' ?'));
 export const notCode = contains(alternatives('notCode'));

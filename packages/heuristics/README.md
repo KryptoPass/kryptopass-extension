@@ -11,6 +11,7 @@ DOM, red, historial ni datos de la bóveda. El resultado no autoriza entregas.
 | Archivo | Qué hace |
 |---|---|
 | `fields.ts` | Qué dice cada campo de sí mismo |
+| `secret.ts` | Si un campo pide una contraseña, aunque esté a la vista |
 | `evidence.ts` | Qué dice el formulario entero, reunido una sola vez |
 | `vetoes.ts` | Reglas que lo descartan, en orden: la primera da el motivo |
 | `targets.ts` | Si nada lo descarta, qué campos se rellenan |

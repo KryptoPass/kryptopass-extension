@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Field, Group } from '@kryptopass/page-messages';
-import { accountFields, classify, usernameStep } from '../src/index.ts';
+import { accountFields, asksPassword, classify, usernameStep } from '../src/index.ts';
 
 const field = (type: Field['type'], label: string, more: Partial<Field> = {}): Partial<Field> => ({ type, label, ...more });
 const user = field('text', 'Usuario');
@@ -76,3 +76,27 @@ test('a step that only asks for the user is not a newsletter', () => {
   assert.equal(usernameStep(form('Siguiente', address, { heading: 'Iniciar sesión' }), 'Siguiente'), 1);
   assert.equal(usernameStep(form('Suscribirse', address), 'Suscribirse'), undefined);
 });
+
+const drawn: readonly (readonly [boolean, Partial<Field>])[] = [
+  [true, { type: 'password' }],
+  [true, { name: 'password', id: 'i6', label: 'Contraseña nueva' }],
+  [true, { name: 'confirmation_password', label: 'Confirma la contraseña nueva' }],
+  [true, { name: 'user[password]', label: 'Contraseña de tu cuenta' }],
+  [true, { name: 'txtNewPassword1', label: 'Neues Passwort' }],
+  [true, { name: 'f7', label: '新しいパスワード', autocomplete: ['new-password'] }],
+  [true, { name: 'Passwd', label: '', autocomplete: ['current-password'] }],
+  // Only said once: many sites declare new-password to turn the browser off.
+  [false, { name: 'city', label: 'Ciudad', autocomplete: ['new-password'] }],
+  [false, { name: 'q', label: 'Contraseña' }],
+  [false, { name: 'password_hint', label: 'Pista de la contraseña' }],
+  [false, { name: 'passwordUser', label: 'Usuario para recuperar la contraseña' }],
+  [false, { name: 'password_login', label: 'Usuario o contraseña' }],
+  [false, { name: 'reset_password_email', label: 'Correo para la contraseña' }],
+  [false, { name: 'password', label: 'Código de verificación', autocomplete: ['one-time-code'] }],
+  [false, { type: 'email', name: 'password', label: 'Contraseña' }],
+];
+for (const [expected, own] of drawn) {
+  test(`${own.name || 'a hidden password'}: ${expected ? 'asks' : 'does not ask'} for a password`, () => {
+    assert.equal(asksPassword(form('', [own]).fields[0]!), expected);
+  });
+}
