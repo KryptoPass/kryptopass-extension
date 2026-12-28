@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Puts the model that reads forms in public/zap and checks it before use.
-# The networks come from `rules/export.py` of kryptopass-form-model.
+# The networks come from `rules/export.py` of kryptopass-form-model and are
+# published in a release of this repository, whose tag is below.
 # Usage: tools/fetch-zap.sh [folder with trunk.onnx, forms.onnx and rules.onnx]
 set -euo pipefail
-from=$(realpath "${1:-$(dirname "$0")/../../kryptopass-form-model/runs/export}")
+from=${1:+$(realpath "$1")}
+networks=https://github.com/KryptoPass/kryptopass-extension/releases/download/zap-1
 cd "$(dirname "$0")/.."
 revision=0ab38d45793577230569ad77e0e52fcdfb67b9dc
 base=https://huggingface.co/ProCreations/Zap/resolve/$revision
@@ -11,7 +13,13 @@ target=public/zap
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 curl -fsSL -A Mozilla/5.0 -o "$work/tokenizer.json" "$base/tokenizer.json"
-cp "$from"/{trunk,forms,rules}.onnx "$work/"
+for name in trunk forms rules; do
+  if [[ -n "$from" ]]; then
+    cp "$from/$name.onnx" "$work/"
+  else
+    curl -fsSL -A Mozilla/5.0 -o "$work/$name.onnx" "$networks/$name.onnx"
+  fi
+done
 (cd "$work" && sha256sum --check --strict) < tools/zap.sha256
 mkdir -p "$target"
 cp "$work"/{trunk.onnx,forms.onnx,rules.onnx,tokenizer.json} "$target/"
