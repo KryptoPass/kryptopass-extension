@@ -94,6 +94,7 @@ async function attempt(act, sites) {
       noted: async (name) => (await notes(context)).filter(({ what }) => what === name).length,
       gestures: async () => (await readFile(log, 'utf8')).split('\n').filter(Boolean)
         .map((line) => JSON.parse(line).gesture).filter(Boolean), hold: () => writeFile(join(profile, 'hold'), ''),
+      noAccounts: () => writeFile(join(profile, 'none'), ''),
       release: () => rm(join(profile, 'hold')), sleep: () => sleep(world) };
     const seen = await act(new Person(context.pages()[0], sites), world);
     if (seen !== undefined) {

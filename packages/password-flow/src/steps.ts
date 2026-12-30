@@ -75,7 +75,9 @@ const same = (a: Said, b: Said) => a.rules.rules === b.rules.rules && a.rules.ex
 /** What to ask KryptoPass for. Nothing if the password still does. */
 export function reasonFor(cause: Cause, session: Session | undefined, { page, form, said }: Seen): Reason | undefined {
   if (cause === 'gesture') {
-    return session?.operation === form.operation && session.origin === page.origin ? 'gesture' : 'new';
+    // In another document the last one may already be somebody's: it is never replaced.
+    return session?.operation === form.operation && session.origin === page.origin
+      && session.documentId === page.documentId ? 'gesture' : 'new';
   }
   if (!session || session.origin !== page.origin || session.operation !== form.operation) return;
   const elsewhere = page.documentId !== session.documentId;
@@ -94,10 +96,14 @@ export async function ask(ports: Ports, { page, form, said }: Seen, reason: Reas
   signal: AbortSignal): Promise<Given | 'cancelled' | 'expired' | 'fieldsChanged'> {
   const { operation, fresh, current, user } = form;
   const refs = [...(current ? [current] : []), ...fresh].map(({ ref }) => ref);
-  // Whose it is: what was typed in the form or, to change it, what the page shows.
+  // Whose it is: what was typed in the form or, without a field for it, what the page shows.
   const typed = operation === 'create' && user && !user.empty ? user.ref : null;
-  const ready = await ports.prepare(page, refs, typed ?? (operation === 'create' ? null : 'page'));
+  const ready = await ports.prepare(page, refs, typed ?? (operation === 'create' && user ? null : 'page'));
   if (!ready) return 'fieldsChanged';
+  const seen = ready.shown || null;
+  // A sign-up in steps asks for the user in the first one, and may not show it again.
+  const shown = operation === 'create' && !user
+    ? await ports.userOf(page.tabId, page.origin, seen).catch(() => undefined) ?? null : seen;
   // The gesture in a user that was written here changes it, as when signing in.
   const asked = reason === 'gesture' || reason === 'new';
   const changes = asked && user?.focused && user.written;
@@ -111,7 +117,7 @@ export async function ask(ports: Ports, { page, form, said }: Seen, reason: Reas
   const common = { origin: page.origin, page: said.rules, user: wants, place: area } as const;
   ports.tell(page.tabId, { what: 'asked', operation, reason });
   const answer = await ports.ask(reason === 'new'
-    ? { ...common, type: 'propose', operation, shown: ready.shown || null }
+    ? { ...common, type: 'propose', operation, shown }
     : { ...common, type: 'adjust', reason, ticket: session!.ticket }, signal);
   if (answer.type !== 'given') return answer.type;
   return { ticket: answer.ticket, values: new Once(answer.values) };

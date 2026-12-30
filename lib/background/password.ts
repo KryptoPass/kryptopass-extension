@@ -2,6 +2,7 @@ import type { Turns } from '@kryptopass/fill-flow';
 import { logger } from '@kryptopass/log';
 import { PasswordFlows, type Answer, type Told } from '@kryptopass/password-flow';
 import { reply } from './host';
+import { recall, settle } from './identity';
 import * as pages from './page';
 import { rulesAround } from './rules';
 import * as storage from './password-session';
@@ -27,6 +28,7 @@ async function answer(request: Parameters<typeof reply>[0], signal: AbortSignal)
 export function passwordFlows(turns: Turns): PasswordFlows {
   return new PasswordFlows({
     inject: pages.inject, currentDocument: pages.currentDocument, scan: pages.scan, prepare: pages.prepare,
+    userOf: async (tabId, origin, seen) => settle(await recall(tabId, origin), seen),
     placeOf: pages.placeOf, write: pages.write, observe: pages.observe,
     async listen(page, refs) {
       const around = await pages.around(page, refs);

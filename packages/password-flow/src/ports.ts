@@ -34,6 +34,9 @@ export type Ports = Readonly<{
   currentDocument(tabId: number): Promise<string | undefined>;
   scan(address: Address, manual: boolean): Promise<Page>;
   prepare(page: Page, refs: number[], who: Who): Promise<Ready | undefined>;
+  /** Whose the account is, when its form does not ask: the user sent in an earlier
+   * step, or else `seen`, the one that the page shows. */
+  userOf(tabId: number, origin: string, seen: string | null): Promise<string | undefined>;
   placeOf(tabId: number, area: Area | null): Promise<Place | null>;
   /** `fresh`: those that hold the new password. */
   write(page: Page, writes: Write[], until: number, fresh: readonly number[]): Promise<Written>;

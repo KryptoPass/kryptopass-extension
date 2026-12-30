@@ -41,6 +41,7 @@ function scene(kind: keyof typeof forms = 'create') {
       }] } },
     }) as unknown as Page,
     prepare: async (_page, refs, who) => ({ area: [refs[0]!, refs.length, 1, 1], shown: who === null ? null : 'ana' }),
+    userOf: async (_tab, _origin, seen) => seen ?? undefined,
     placeOf: async (_tab, area) => { page.beside = area?.slice(0, 2).join(); return null; },
     write: async (_page, writes) => {
       log.push(`write ${writes.map(({ value }) => value)}`);

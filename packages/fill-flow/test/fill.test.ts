@@ -64,6 +64,7 @@ function scene(overrides: Partial<Ports> = {}) {
     close: async (tabId) => { sessions.delete(tabId); },
     answered: async (site, form) => answers.has(site + form),
     remember: async (site, form) => { answers.add(site + form); },
+    typed: () => {},
     now: () => clock.now,
     isNew: () => false,
     tell: () => {},

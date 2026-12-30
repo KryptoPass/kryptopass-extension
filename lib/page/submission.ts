@@ -31,7 +31,7 @@ export function listenForSubmissions(): void {
   }, true);
 
   function submit(event: Event) {
-    const gesture = edits.any && gestures.read(event);
+    const gesture = (edits.any || edits.brings(event)) && gestures.read(event);
     const sending = gesture && readSending(gesture, edits, isFresh);
     if (!sending) return;
     if (sending.kind === 'user') {

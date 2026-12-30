@@ -64,6 +64,7 @@ export async function prepare(ports: Ports, page: Page, plan: Extract<Plan, { ty
   // without asking.
   if (previous && ready.shown === false) return;
   const shown = ready.shown || null;
+  if (typed !== undefined && shown) ports.typed(tabId, origin, shown);
   const uncertain = ready.shown === false || (typed !== undefined && !shown);
   const gesture = plan.gesture === 'login' && uncertain ? 'change' : plan.gesture;
   const common = { fields, targets, who, shown: ready.shown, change: gesture === 'change' };

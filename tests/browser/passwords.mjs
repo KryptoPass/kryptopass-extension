@@ -37,7 +37,58 @@ async function sent(me, world) {
   return world.standing();
 }
 
+/** From the address on, a sign-up in steps that never says whose the password is. */
+async function inSteps(me, world) {
+  await me.press('Continuar');
+  await me.type('input[autocomplete="one-time-code"]', '123456');
+  await me.press('Continuar');
+  await me.page.locator('input[type=password]').first().click();
+  await world.gesture(me);
+  const page = await holds(me, [LONG, LONG]);
+  const shown = (await world.requests()).find(({ type }) => type === 'propose')?.shown;
+  await me.press('Regístrate con tu correo electrónico');
+  await me.page.waitForURL('**/dentro.html');
+  await wait(1500);
+  return { page, shown, offer: await world.standing() };
+}
+const STEPS = { page: [LONG, LONG], shown: EMAIL, offer: { username: EMAIL, password: LONG } };
+
 export const passwords = [
+  ['registro por pasos', STEPS, async (me, world) => {
+    await me.open('registro-por-pasos.html?registro');
+    await me.type('input[type=email]', EMAIL);
+    return inSteps(me, world);
+  }],
+  ['registro por pasos con el correo del acceso', STEPS, async (me, world) => {
+    await world.noAccounts();
+    await me.open('registro-por-pasos.html');
+    await me.type('input[type=email]', EMAIL);
+    await world.gesture(me);
+    await world.asked(1);
+    await me.page.locator('#alta').click();
+    return inSteps(me, world);
+  }],
+  ['registro por pasos con el correo ya puesto', STEPS, async (me, world) => {
+    await me.open('registro-por-pasos.html');
+    await me.type('input[type=email]', EMAIL);
+    await me.page.locator('#alta').click();
+    return inSteps(me, world);
+  }],
+  ['otro registro en la misma pestaña no cambia la contraseña del anterior', {
+    asked: [['propose', EMAIL], ['propose', 'beto@example.org']],
+  }, async (me, world) => {
+    for (const address of [EMAIL, 'beto@example.org']) {
+      await me.open('registro-por-pasos.html?registro');
+      await me.type('input[type=email]', address);
+      await me.press('Continuar');
+      await me.type('input[autocomplete="one-time-code"]', '123456');
+      await me.press('Continuar');
+      await me.page.locator('input[type=password]').first().click();
+      await world.gesture(me);
+      await holds(me, [LONG, LONG]);
+    }
+    return { asked: (await world.requests()).map(({ type, shown }) => [type, shown]) };
+  }],
   ['crear una cuenta', { asked: ['propose'], offer: { username: EMAIL, password: LONG } }, async (me, world) => {
     await me.open('registro.html');
     await me.type('input[type=email]', EMAIL);

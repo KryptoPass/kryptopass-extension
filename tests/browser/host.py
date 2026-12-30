@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
 """Stands in for the native host: writes down what it is told, accepts it and
 gives an invented account. With a file `hold` beside the log, the next question
-waits until it is cancelled or that file is gone."""
+waits until it is cancelled or that file is gone. With a file `none`, nobody has
+an account to fill."""
 import json
 import os
 import re
@@ -12,6 +13,7 @@ import sys
 LOG = os.environ["KRYPTOPASS_TEST_LOG"]
 HOLD = os.path.join(os.path.dirname(LOG), "hold")
 ACCOUNT = {"username": "ana", "password": "inventada-123", "oneTimeCode": "123456"}
+NONE = os.path.join(os.path.dirname(LOG), "none")
 held = None
 password = ""
 operation = "create"
@@ -82,6 +84,8 @@ while True:
             held = None
             if os.path.exists(HOLD):
                 os.remove(HOLD)
+    elif message["type"] == "start" and os.path.exists(NONE):
+        send({"id": message["id"], "type": "error", "error": "cancelled"})
     elif os.path.exists(HOLD):
         held = message
     else:

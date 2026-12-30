@@ -3,6 +3,7 @@ import { logger } from '@kryptopass/log';
 import { reasonOf } from './fault';
 import * as answers from './answers';
 import { ask } from './host';
+import { remember } from './identity';
 import { note } from './journal';
 import * as pages from './page';
 import { asksForNew, passwordFlows } from './password';
@@ -29,12 +30,13 @@ function tell(tab: number, told: Told): void {
 // One thing at a time in each tab, whatever it is.
 const turns = new Turns();
 const passwords = passwordFlows(turns);
+const typed = (tabId: number, origin: string, username: string) => void remember(tabId, origin, username).catch(() => {});
 const flows = new FillFlows({
   inject: pages.inject, currentDocument: pages.currentDocument, scan: pages.scan, prepare: pages.prepare,
   placeOf: pages.placeOf, write: pages.write, watch: pages.watch,
   pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   find: storage.find, save: storage.save, close: storage.close,
-  answered: answers.answered, remember: answers.remember, consult, ask, tell, now: Date.now,
+  answered: answers.answered, remember: answers.remember, typed, consult, ask, tell, now: Date.now,
   isNew: asksForNew,
 }, turns);
 

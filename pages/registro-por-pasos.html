@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Registro por pasos</title>
+<link rel="stylesheet" href="style.css">
+<script src="next.js"></script>
+<!-- Like fish.audio: the address, a code and the password, one after another in the same
+     document, and the last step does not say whose it is. With the address typed in the
+     sign-in, the sign-up has it already and nobody types it there. `?registro` starts in
+     the sign-up. -->
+<main></main>
+<p><a href="index.html">Todas las pruebas</a></p>
+<template id="acceso"><h1>Iniciar sesión</h1><form method="dialog"><label>Correo electrónico<input name="email" type="email" autocomplete="email" required></label><button>Continuar</button></form><p id="nadie" hidden>No hay ninguna cuenta con ese correo.</p><p>¿No tienes cuenta? <a href="#" id="alta">Regístrate</a></p></template>
+<template id="correo"><h1>Crear una cuenta</h1><form method="dialog"><label>Correo electrónico<input name="email" type="email" autocomplete="email" required></label><button>Continuar</button></form></template>
+<template id="codigo"><h1>Código de verificación</h1><form method="dialog"><label>Código de verificación<input inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button>Continuar</button></form></template>
+<template id="clave"><div>Crear contraseña</div><form method="dialog" data-next="dentro.html"><input name="password" type="password" autocomplete="new-password" placeholder="Contraseña" required><input name="password2" type="password" autocomplete="new-password" placeholder="Confirmar contraseña" required><button>Regístrate con tu correo electrónico</button></form></template>
+<script>
+const main = document.querySelector('main');
+function show(step, next) {
+  main.replaceChildren(document.getElementById(step).content.cloneNode(true));
+  if (next) main.querySelector('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    setTimeout(next, 500);
+  });
+}
+function signUp(address = '') {
+  show('correo', () => show('codigo', () => show('clave')));
+  main.querySelector('input').value = address;
+}
+if (location.search === '?registro') {
+  signUp();
+} else {
+  show('acceso', () => { main.querySelector('#nadie').hidden = false; });
+  main.querySelector('#alta').addEventListener('click', (event) => {
+    event.preventDefault();
+    signUp(main.querySelector('input').value);
+  });
+}
+</script>
+</html>
